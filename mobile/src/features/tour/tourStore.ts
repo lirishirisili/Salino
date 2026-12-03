@@ -20,12 +20,13 @@ interface TourState {
   mode: TourMode;
   stepIndex: number;
   replayRequested: boolean;
+  replayMode: TourMode;
   activeAnchorId: TourAnchorId | null;
   overlay: OverlayData | null;
   /** Post-login gate for deferred notification permission. */
   bootstrapStatus: TourBootstrapStatus;
   start: (mode?: TourMode) => void;
-  requestReplay: () => void;
+  requestReplay: (mode?: TourMode) => void;
   clearReplayRequest: () => void;
   stop: () => void;
   next: () => void;
@@ -44,6 +45,7 @@ export const useTourStore = create<TourState>((set, get) => ({
   mode: 'full',
   stepIndex: 0,
   replayRequested: false,
+  replayMode: 'full',
   activeAnchorId: null,
   overlay: null,
   bootstrapStatus: 'pending',
@@ -54,12 +56,13 @@ export const useTourStore = create<TourState>((set, get) => ({
       mode,
       stepIndex: 0,
       replayRequested: false,
+      replayMode: 'full',
       activeAnchorId: null,
       overlay: null,
       bootstrapStatus: 'running',
     }),
 
-  requestReplay: () => set({ replayRequested: true }),
+  requestReplay: (mode = 'full') => set({ replayRequested: true, replayMode: mode }),
 
   clearReplayRequest: () => set({ replayRequested: false }),
 
@@ -68,6 +71,7 @@ export const useTourStore = create<TourState>((set, get) => ({
       active: false,
       stepIndex: 0,
       replayRequested: false,
+      replayMode: 'full',
       activeAnchorId: null,
       overlay: null,
       bootstrapStatus: 'done',
@@ -83,6 +87,7 @@ export const useTourStore = create<TourState>((set, get) => ({
       active: false,
       stepIndex: 0,
       replayRequested: false,
+      replayMode: 'full',
       activeAnchorId: null,
       overlay: null,
       bootstrapStatus: 'done',

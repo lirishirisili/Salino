@@ -13,6 +13,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { Layout, Typography, useThemeColors } from '../../theme';
 import type { AutocompleteSuggestion } from '../../services/householdHistoryIndex';
+import { ItemThumbnail } from '../media/ItemThumbnail';
 
 interface Props {
   value: string;
@@ -192,6 +193,11 @@ export function ItemNameAutocompleteField({
           >
             {suggestion.displayName}
           </Text>
+          {!!suggestion.imageUrl && (
+            <View style={{ marginStart: 8, marginEnd: 8 }}>
+              <ItemThumbnail uri={suggestion.imageUrl} size={28} borderRadius={6} />
+            </View>
+          )}
           {suggestion.category && (
             <Text
               style={[

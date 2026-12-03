@@ -5,6 +5,7 @@ import {
   Image,
   Keyboard,
   LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,6 +38,8 @@ import {
   ShoppingItemsGroupCard,
   CategoryFilterRow,
   ItemNameAutocompleteField,
+  BarcodeScannerModal,
+  ItemImagePreviewModal,
 } from '../../src/components';
 import { ShoppingItem, ItemCategory, ItemUnit } from '../../src/models';
 import { DuplicateReason, type DuplicateMatch } from '../../src/models';
@@ -126,7 +129,15 @@ export default function ShoppingListScreen() {
     itemName: string;
     itemCategory: ItemCategory;
     itemUnit: ItemUnit | null;
+    barcode?: string | null;
+    imageUrl?: string | null;
+    imageStoragePath?: string | null;
+    priceCode?: string | null;
+    priceCodeFor?: string | null;
+    priceLabel?: string | null;
   } | null>(null);
+  const [batchScannerOpen, setBatchScannerOpen] = useState(false);
+  const [previewImageItem, setPreviewImageItem] = useState<ShoppingItem | null>(null);
   const quickAddAutocompleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isHebrew = i18n.language === 'he';
 
@@ -140,6 +151,9 @@ export default function ShoppingListScreen() {
   const supermarketFabAnchor = useTourAnchor('list.supermarketFab');
   const quickAddAnchor = useTourAnchor('list.quickAdd');
   const pasteAnchor = useTourAnchor('list.paste');
+  const barcodeAnchor = useTourAnchor('list.barcode');
+  const aiActionsAnchor = useTourAnchor('list.aiActions');
+  const priceCompareAnchor = useTourAnchor('list.priceCompare');
 
   const sortedBoughtItems = useMemo(
     () =>
@@ -225,7 +239,20 @@ export default function ShoppingListScreen() {
     });
 
   const performQuickAdd = useCallback(
-    async (itemName: string, quantity: number, unit: ItemUnit | null, category: ItemCategory) => {
+    async (
+      itemName: string,
+      quantity: number,
+      unit: ItemUnit | null,
+      category: ItemCategory,
+      media?: {
+        barcode?: string | null;
+        imageUrl?: string | null;
+        imageStoragePath?: string | null;
+        priceCode?: string | null;
+        priceCodeFor?: string | null;
+        priceLabel?: string | null;
+      },
+    ) => {
       if (!activeHouseholdId || isQuickAdding) return;
       setIsQuickAdding(true);
       setQuickAddError(null);
@@ -240,6 +267,12 @@ export default function ShoppingListScreen() {
           isFavorite: false,
           boughtBy: null,
           boughtByName: null,
+          barcode: media?.barcode ?? null,
+          imageUrl: media?.imageUrl ?? null,
+          imageStoragePath: media?.imageStoragePath ?? null,
+          priceCode: media?.priceCode ?? null,
+          priceCodeFor: media?.priceCodeFor ?? null,
+          priceLabel: media?.priceLabel ?? null,
         });
         setQuickAddName('');
         setQuickAddQuantity(1);
@@ -304,11 +337,24 @@ export default function ShoppingListScreen() {
           itemName,
           itemCategory,
           itemUnit,
+          barcode: suggestion.barcode ?? null,
+          imageUrl: suggestion.imageUrl ?? null,
+          imageStoragePath: suggestion.imageStoragePath ?? null,
+          priceCode: suggestion.priceCode ?? null,
+          priceCodeFor: suggestion.priceCodeFor ?? null,
+          priceLabel: suggestion.priceLabel ?? null,
         });
         return;
       }
 
-      void performQuickAdd(itemName, itemQuantity, itemUnit, itemCategory);
+      void performQuickAdd(itemName, itemQuantity, itemUnit, itemCategory, {
+        barcode: suggestion.barcode ?? null,
+        imageUrl: suggestion.imageUrl ?? null,
+        imageStoragePath: suggestion.imageStoragePath ?? null,
+        priceCode: suggestion.priceCode ?? null,
+        priceCodeFor: suggestion.priceCodeFor ?? null,
+        priceLabel: suggestion.priceLabel ?? null,
+      });
     },
     [activeHouseholdId, activeItems, isQuickAdding, performQuickAdd],
   );
@@ -371,6 +417,7 @@ export default function ShoppingListScreen() {
     const unit = parsed[0] ? parsed[0].unit : quickAddUnit;
 
     const itemCategory = quickAddCategory ?? detectCategory(name) ?? ItemCategory.OTHER;
+    const historyMedia = quickAddHistoryIndex.getHistoryMetadataForName(name);
 
     const dup = findDuplicate(name, activeItems);
     if (dup && dup.reason === DuplicateReason.EXACT_DUPLICATE) {
@@ -381,11 +428,12 @@ export default function ShoppingListScreen() {
         itemName: name,
         itemCategory,
         itemUnit: unit,
+        ...(historyMedia ?? {}),
       });
       return;
     }
 
-    void performQuickAdd(name, quantity, unit, itemCategory);
+    void performQuickAdd(name, quantity, unit, itemCategory, historyMedia ?? undefined);
   }, [
     activeHouseholdId,
     activeItems,
@@ -393,6 +441,7 @@ export default function ShoppingListScreen() {
     isQuickAdding,
     performQuickAdd,
     quickAddCategory,
+    quickAddHistoryIndex,
     quickAddName,
     quickAddQuantity,
     quickAddUnit,
@@ -482,6 +531,13 @@ export default function ShoppingListScreen() {
               isFavorite: item.isFavorite ?? false,
               boughtBy: null,
               boughtByName: null,
+              barcode: item.barcode ?? null,
+              imageUrl: item.imageUrl ?? null,
+              imageStoragePath: item.imageStoragePath ?? null,
+              localImageUri: item.localImageUri ?? null,
+              priceCode: item.priceCode ?? null,
+              priceCodeFor: item.priceCodeFor ?? null,
+              priceLabel: item.priceLabel ?? null,
             })
           )
         )
@@ -515,6 +571,12 @@ export default function ShoppingListScreen() {
         isFavorite: false,
         boughtBy: null,
         boughtByName: null,
+        barcode: s.barcode ?? null,
+        imageUrl: s.imageUrl ?? null,
+        imageStoragePath: s.imageStoragePath ?? null,
+        priceCode: s.priceCode ?? null,
+        priceCodeFor: s.priceCodeFor ?? null,
+        priceLabel: s.priceLabel ?? null,
       })
         .then((added) =>
           showUndo(t('undo_added', { name: added.name }), () =>
@@ -547,7 +609,7 @@ export default function ShoppingListScreen() {
     : filteredActive;
   const showEmptyState = isEmpty && suggestions.length === 0 && !tourActive;
   const showPriceCard =
-    !showTourPreview && activeItems.length > 0 && isPriceCompareAvailable(i18n.language);
+    (activeItems.length > 0 || tourActive) && isPriceCompareAvailable(i18n.language);
 
   // Inline element (not an inner component) so FlatList re-renders do not remount
   // the TextInput and dismiss the keyboard. The empty state lives in the same tree
@@ -606,9 +668,21 @@ export default function ShoppingListScreen() {
         onPastePress={() => void handlePasteList()}
         pasteLabel={t('quick_add_paste_list')}
         pasteAnchor={pasteAnchor}
+        aiActionsAnchor={aiActionsAnchor}
         pasteShortLabel={t('quick_add_paste_short')}
         extraActions={[
           { key: 'photo', icon: 'camera-outline', label: t('quick_add_photo_list'), onPress: startPhotoList },
+          ...(Platform.OS !== 'web'
+            ? [
+                {
+                  key: 'barcode',
+                  icon: 'barcode-scan' as const,
+                  label: t('quick_add_scan_barcode'),
+                  anchor: barcodeAnchor,
+                  onPress: () => setBatchScannerOpen(true),
+                },
+              ]
+            : []),
           {
             key: 'smart',
             icon: 'creation',
@@ -641,7 +715,16 @@ export default function ShoppingListScreen() {
         />
       ) : (
         <>
-          {showPriceCard && <PriceCompareEntryCard items={activeItems} />}
+          {showPriceCard && (
+            <View
+              ref={priceCompareAnchor.ref}
+              style={[{ borderRadius: 18 }, priceCompareAnchor.highlightStyle]}
+              collapsable={false}
+              pointerEvents={tourActive ? 'none' : 'auto'}
+            >
+              <PriceCompareEntryCard items={activeItems.length > 0 ? activeItems : previewItems} />
+            </View>
+          )}
 
           <View ref={filtersAnchor.ref} style={filtersAnchor.highlightStyle} collapsable={false}>
             <CategoryFilterRow
@@ -664,6 +747,7 @@ export default function ShoppingListScreen() {
               onToggleBought={showTourPreview || readOnly ? NOOP : handleMarkBought}
               onItemPress={showTourPreview || readOnly ? NOOP : openEditItem}
               onDelete={showTourPreview || readOnly ? undefined : handleDelete}
+              onImagePress={setPreviewImageItem}
             />
           </View>
 
@@ -688,6 +772,7 @@ export default function ShoppingListScreen() {
                     items={visibleBoughtItems}
                     onToggleBought={readOnly ? NOOP : handleMarkActive}
                     onItemPress={readOnly ? NOOP : openEditItem}
+                    onImagePress={setPreviewImageItem}
                   />
                   {hasMoreBoughtItems && (
                     <Pressable
@@ -874,6 +959,14 @@ export default function ShoppingListScreen() {
                           state.addQuantity,
                           state.itemUnit,
                           state.itemCategory,
+                          {
+                            barcode: state.barcode ?? null,
+                            imageUrl: state.imageUrl ?? null,
+                            imageStoragePath: state.imageStoragePath ?? null,
+                            priceCode: state.priceCode ?? null,
+                            priceCodeFor: state.priceCodeFor ?? null,
+                            priceLabel: state.priceLabel ?? null,
+                          },
                         );
                       }
                     }}
@@ -912,6 +1005,18 @@ export default function ShoppingListScreen() {
           {undoState?.message ?? ''}
         </Snackbar>
       </Portal>
+
+      {Platform.OS !== 'web' && (
+        <BarcodeScannerModal
+          visible={batchScannerOpen}
+          mode="batch"
+          onClose={() => setBatchScannerOpen(false)}
+        />
+      )}
+      <ItemImagePreviewModal
+        item={previewImageItem}
+        onDismiss={() => setPreviewImageItem(null)}
+      />
     </SalinoGradientBackground>
   );
 }
@@ -929,6 +1034,7 @@ type QuickAction = {
   label: string;
   /** Small count on the icon (e.g. how many items you may have forgotten). */
   badge?: number;
+  anchor?: TourAnchor;
   onPress: () => void;
 };
 
@@ -989,6 +1095,7 @@ function QuickAddItemField({
   onPastePress,
   pasteLabel,
   pasteAnchor,
+  aiActionsAnchor,
   pasteShortLabel,
   extraActions,
 }: {
@@ -1012,6 +1119,8 @@ function QuickAddItemField({
   pasteLabel: string;
   /** Tour anchor ("what's new": paste with AI). */
   pasteAnchor: TourAnchor;
+  /** Tour anchor for the entire quick-actions row. */
+  aiActionsAnchor: TourAnchor;
   /** Short tile label for "paste list" (the full text stays the accessibility label). */
   pasteShortLabel: string;
   /** More AI shortcuts next to "paste list" (photo → list, smart list, what did I forget). */
@@ -1092,7 +1201,11 @@ function QuickAddItemField({
         </Text>
       )}
       {/* One row of equal tiles (icon over a short label) — never wraps to a second line. */}
-      <View style={styles.aiActionsRow}>
+      <View
+        ref={aiActionsAnchor.ref}
+        style={[styles.aiActionsRow, styles.aiActionAnchor, aiActionsAnchor.highlightStyle]}
+        collapsable={false}
+      >
         <View
           ref={pasteAnchor.ref}
           style={[styles.aiActionCell, styles.aiActionAnchor, pasteAnchor.highlightStyle]}
@@ -1104,7 +1217,12 @@ function QuickAddItemField({
           />
         </View>
         {extraActions.map((action) => (
-          <View key={action.key} style={styles.aiActionCell}>
+          <View
+            key={action.key}
+            ref={action.anchor?.ref}
+            style={[styles.aiActionCell, styles.aiActionAnchor, action.anchor?.highlightStyle]}
+            collapsable={false}
+          >
             <QuickActionTile action={action} />
           </View>
         ))}

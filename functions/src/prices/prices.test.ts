@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { packPriceGroup, unpackPriceGroup } from "./codec";
-import { compareBasket } from "./compare";
+import { compareBasket, lookupBarcode } from "./compare";
 import type { ChainDb } from "./compile";
 import { buildDataset, neededAmount } from "./engine";
 import { addressKey, cityName } from "./geo";
@@ -173,4 +173,32 @@ test("store city falls back to a city named at the start of the branch name", ()
   assert.equal(cityName(store("x", { cityCode: 70 }), cities), "אשדוד");
   assert.equal(cityName(store("אשדוד", { city: "חיפה" }), cities), "חיפה");
   assert.equal(addressKey(store("חדרה", { address: "unknown" }), cities), null);
+});
+
+test("lookupBarcode resolves EAN/UPC with leading-zero normalization and ignores internal codes", () => {
+  const a = chainDb("aa", [
+    ["7290000000001", "חלב 3%", 700, 1, "ליטר", 0],
+    ["49000042566", "קוקה קולה זירו 355 מ\"ל", 650, 355, "מ\"ל", 0],
+    ["i12", "עגבניה", 590, null, "", 1],
+  ]);
+  const b = chainDb("bb", [
+    ["7290000000001", "חלב 3% 1 ליטר תנובה", 620, 1, "ליטר", 0],
+  ]);
+  const chains = buildDataset([a, b]);
+
+  const hit = lookupBarcode(chains, "7290000000001", ["aa:1", "bb:1"]);
+  assert.ok(hit);
+  assert.equal(hit.code, "7290000000001");
+  assert.equal(hit.name, "חלב 3% 1 ליטר תנובה");
+  assert.equal(hit.chains, 2);
+  assert.equal(hit.minPrice, 620);
+  assert.equal(hit.maxPrice, 700);
+
+  const upcHit = lookupBarcode(chains, "0049000042566", ["aa:1"]);
+  assert.ok(upcHit);
+  assert.equal(upcHit.code, "49000042566");
+  assert.equal(upcHit.minPrice, 650);
+
+  assert.equal(lookupBarcode(chains, "i12", ["aa:1"]), null);
+  assert.equal(lookupBarcode(chains, "9999999999999", ["aa:1"]), null);
 });

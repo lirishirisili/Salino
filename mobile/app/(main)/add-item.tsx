@@ -22,12 +22,18 @@ import { useVoiceInput } from '../../src/hooks/useVoiceInput';
 import { DuplicateReason, ItemCategory, ItemUnit, type DuplicateMatch, type ShoppingItem } from '../../src/models';
 import { detectCategory, findDuplicate } from '../../src/services';
 import {
+  BarcodeScannerModal,
+  ItemImagePreviewModal,
+  ItemMediaBar,
   ItemNameAutocompleteField,
   SalinoGradientBackground,
   SalinoPrimaryButton,
   SalinoSurfaceCard,
   SalinoWebInnerTopBar,
+  type SingleScanResult,
 } from '../../src/components';
+import { deleteLocalStagedImage } from '../../src/services/itemImageService';
+import { normalizeItemName } from '../../src/utils/textUtils';
 import {
   BorderRadius,
   Layout,
@@ -49,6 +55,12 @@ type SaveOverrides = {
   quantity?: number;
   unit?: ItemUnit | null;
   category?: ItemCategory;
+  barcode?: string | null;
+  imageUrl?: string | null;
+  imageStoragePath?: string | null;
+  priceCode?: string | null;
+  priceCodeFor?: string | null;
+  priceLabel?: string | null;
 };
 
 export default function AddItemScreen() {
@@ -91,6 +103,14 @@ export default function AddItemScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [autoDetected, setAutoDetected] = useState(false);
+  const [barcode, setBarcode] = useState<string | null>(null);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageStoragePath, setImageStoragePath] = useState<string | null>(null);
+  const [localImageUri, setLocalImageUri] = useState<string | null>(null);
+  const [priceCode, setPriceCode] = useState<string | null>(null);
+  const [priceLabel, setPriceLabel] = useState<string | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   // "Add another": stay on the screen, clear the form and refocus the name.
   const addAnotherRef = useRef(false);
   const [nameFocusKey, setNameFocusKey] = useState(0);
@@ -110,6 +130,12 @@ export default function AddItemScreen() {
     setIsUrgent(false);
     setIsRecurring(false);
     setAutoDetected(false);
+    setBarcode(null);
+    setImageUrl(null);
+    setImageStoragePath(null);
+    setLocalImageUri(null);
+    setPriceCode(null);
+    setPriceLabel(null);
     setLastAddedName(savedName);
     setNameFocusKey((k) => k + 1);
   }, []);
@@ -191,12 +217,7 @@ export default function AddItemScreen() {
   );
 
   const performSave = useCallback(
-    async (overrides?: {
-      name?: string;
-      quantity?: number;
-      unit?: ItemUnit | null;
-      category?: ItemCategory;
-    }) => {
+    async (overrides?: SaveOverrides) => {
       const itemName = (overrides?.name ?? name).trim();
       if (!itemName) {
         setError('empty_name');
@@ -207,6 +228,16 @@ export default function AddItemScreen() {
       const itemQuantity = overrides?.quantity ?? (parseFloat(quantity) || 1);
       const itemUnit = overrides?.unit !== undefined ? overrides.unit : unit;
       const itemCategory = overrides?.category ?? category;
+      const itemBarcode = overrides?.barcode !== undefined ? overrides.barcode : barcode;
+      const itemImageUrl = overrides?.imageUrl !== undefined ? overrides.imageUrl : imageUrl;
+      const itemImageStoragePath =
+        overrides?.imageStoragePath !== undefined ? overrides.imageStoragePath : imageStoragePath;
+      const itemLocalImageUri = localImageUri;
+      const itemPriceCode = overrides?.priceCode !== undefined ? overrides.priceCode : priceCode;
+      const itemPriceLabel = overrides?.priceLabel !== undefined ? overrides.priceLabel : priceLabel;
+      const itemPriceCodeFor = itemPriceCode
+        ? (overrides?.priceCodeFor ?? normalizeItemName(itemName))
+        : null;
 
       setIsSaving(true);
       setError(null);
@@ -221,6 +252,13 @@ export default function AddItemScreen() {
           isFavorite: false,
           boughtBy: null,
           boughtByName: null,
+          barcode: itemBarcode ?? null,
+          imageUrl: itemImageUrl ?? null,
+          imageStoragePath: itemImageStoragePath ?? null,
+          localImageUri: itemLocalImageUri ?? null,
+          priceCode: itemPriceCode ?? null,
+          priceCodeFor: itemPriceCodeFor,
+          priceLabel: itemPriceLabel ?? null,
         });
         if (isRecurring) {
           const { recurringRepository } = await import('../../src/repositories');
@@ -231,6 +269,9 @@ export default function AddItemScreen() {
             category: itemCategory,
             note: note.trim(),
             intervalDays: parseInt(intervalDays) || 7,
+            barcode: itemBarcode ?? null,
+            imageUrl: itemImageUrl ?? null,
+            imageStoragePath: itemImageStoragePath ?? null,
           });
         }
         finishSave(itemName);
@@ -244,24 +285,38 @@ export default function AddItemScreen() {
     [
       activeHouseholdId,
       addItem,
+      barcode,
       category,
       finishSave,
+      imageStoragePath,
+      imageUrl,
       intervalDays,
       isRecurring,
       isSaving,
       isUrgent,
+      localImageUri,
       name,
       note,
+      priceCode,
+      priceLabel,
       quantity,
       unit,
     ],
   );
 
   const mergeWithExisting = useCallback(
-    async (existing: ShoppingItem, addQuantity: number) => {
+    async (existing: ShoppingItem, addQuantity: number, overrides?: SaveOverrides) => {
       if (!activeHouseholdId || isSaving) return;
       const mergedNote = existing.note.trim() ? existing.note : note.trim();
       const mergedQuantity = existing.quantity + addQuantity;
+      const draftBarcode = overrides?.barcode !== undefined ? overrides.barcode : barcode;
+      const draftImageUrl = overrides?.imageUrl !== undefined ? overrides.imageUrl : imageUrl;
+      const draftImageStoragePath =
+        overrides?.imageStoragePath !== undefined ? overrides.imageStoragePath : imageStoragePath;
+      const draftPriceCode = overrides?.priceCode !== undefined ? overrides.priceCode : priceCode;
+      const draftPriceLabel = overrides?.priceLabel !== undefined ? overrides.priceLabel : priceLabel;
+
+      const hasExistingImage = Boolean(existing.imageUrl || existing.localImageUri);
 
       setIsSaving(true);
       setError(null);
@@ -270,6 +325,16 @@ export default function AddItemScreen() {
           ...existing,
           quantity: mergedQuantity,
           note: mergedNote,
+          barcode: existing.barcode ?? draftBarcode ?? null,
+          imageUrl: existing.imageUrl ?? (hasExistingImage ? null : draftImageUrl ?? null),
+          imageStoragePath:
+            existing.imageStoragePath ?? (hasExistingImage ? null : draftImageStoragePath ?? null),
+          localImageUri: existing.localImageUri ?? (hasExistingImage ? null : localImageUri ?? null),
+          priceCode: existing.priceCode ?? draftPriceCode ?? null,
+          priceCodeFor:
+            existing.priceCodeFor ??
+            (draftPriceCode ? existing.normalizedName : null),
+          priceLabel: existing.priceLabel ?? draftPriceLabel ?? null,
         });
         if (isRecurring) {
           const { recurringRepository } = await import('../../src/repositories');
@@ -280,6 +345,9 @@ export default function AddItemScreen() {
             category: existing.category,
             note: mergedNote,
             intervalDays: parseInt(intervalDays) || 7,
+            barcode: existing.barcode ?? draftBarcode ?? null,
+            imageUrl: existing.imageUrl ?? draftImageUrl ?? null,
+            imageStoragePath: existing.imageStoragePath ?? draftImageStoragePath ?? null,
           });
         }
         finishSave(existing.name);
@@ -290,7 +358,21 @@ export default function AddItemScreen() {
         setIsSaving(false);
       }
     },
-    [activeHouseholdId, finishSave, intervalDays, isRecurring, isSaving, note, updateItem],
+    [
+      activeHouseholdId,
+      barcode,
+      finishSave,
+      imageStoragePath,
+      imageUrl,
+      intervalDays,
+      isRecurring,
+      isSaving,
+      localImageUri,
+      note,
+      priceCode,
+      priceLabel,
+      updateItem,
+    ],
   );
 
   const attemptSave = useCallback(
@@ -357,9 +439,63 @@ export default function AddItemScreen() {
             ? suggestion.unit
             : unit,
         category: itemCategory,
+        barcode: barcode ?? suggestion.barcode ?? null,
+        imageUrl: localImageUri ? null : (imageUrl ?? suggestion.imageUrl ?? null),
+        imageStoragePath: localImageUri
+          ? null
+          : (imageStoragePath ?? suggestion.imageStoragePath ?? null),
+        priceCode: priceCode ?? suggestion.priceCode ?? null,
+        priceCodeFor: priceCode
+          ? normalizeItemName(suggestion.displayName)
+          : (suggestion.priceCodeFor ?? null),
+        priceLabel: priceLabel ?? suggestion.priceLabel ?? null,
       });
     },
-    [attemptSave, category, onSuggestionCategory, quantity, unit],
+    [
+      attemptSave,
+      barcode,
+      category,
+      imageStoragePath,
+      imageUrl,
+      localImageUri,
+      onSuggestionCategory,
+      priceCode,
+      priceLabel,
+      quantity,
+      unit,
+    ],
+  );
+
+  const handleSingleScanResolved = useCallback(
+    (res: SingleScanResult) => {
+      setBarcode(res.barcode);
+      if (res.priceCode) {
+        setPriceCode(res.priceCode);
+        setPriceLabel(res.priceLabel);
+      }
+      if (res.capturedLocalUri) {
+        if (localImageUri) void deleteLocalStagedImage(localImageUri);
+        setLocalImageUri(res.capturedLocalUri);
+        setImageUrl(null);
+        setImageStoragePath(null);
+      } else if (res.imageUrl && !localImageUri && !imageUrl) {
+        setImageUrl(res.imageUrl);
+        setImageStoragePath(res.imageStoragePath ?? null);
+      }
+      if (!name.trim() && res.name) {
+        setName(res.name);
+        setError(null);
+        if (res.category) {
+          onSuggestionCategory(res.category);
+        } else {
+          scheduleDetection(res.name);
+        }
+        if (res.unit && !unit) {
+          setUnit(res.unit);
+        }
+      }
+    },
+    [imageUrl, localImageUri, name, onSuggestionCategory, scheduleDetection, unit],
   );
 
   const errorText =
@@ -464,6 +600,37 @@ export default function AddItemScreen() {
               )}
 
               <View pointerEvents={isAutocompleteVisible ? 'none' : 'auto'}>
+              <View style={{ height: 14 }} />
+
+              <ItemMediaBar
+                imageUri={localImageUri || imageUrl}
+                barcode={barcode}
+                barcodeLabel={priceLabel}
+                disabled={isSaving || isAutocompleteVisible}
+                onImagePicked={(uri) => {
+                  if (localImageUri) void deleteLocalStagedImage(localImageUri);
+                  setLocalImageUri(uri);
+                  setImageUrl(null);
+                  setImageStoragePath(null);
+                }}
+                onImageRemove={() => {
+                  if (localImageUri) void deleteLocalStagedImage(localImageUri);
+                  setLocalImageUri(null);
+                  setImageUrl(null);
+                  setImageStoragePath(null);
+                }}
+                onImagePreview={() => setPreviewOpen(true)}
+                onScanBarcodePress={() => {
+                  Keyboard.dismiss();
+                  setScannerOpen(true);
+                }}
+                onBarcodeRemove={() => {
+                  setBarcode(null);
+                  setPriceCode(null);
+                  setPriceLabel(null);
+                }}
+              />
+
               <View style={{ height: 16 }} />
 
               <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -712,7 +879,11 @@ export default function AddItemScreen() {
                       const state = duplicateDialog;
                       setDuplicateDialog(null);
                       if (state)
-                        void mergeWithExisting(state.duplicateMatch.item, state.addQuantity);
+                        void mergeWithExisting(
+                          state.duplicateMatch.item,
+                          state.addQuantity,
+                          state.overrides,
+                        );
                     }}
                   />
                   <Button
@@ -735,6 +906,29 @@ export default function AddItemScreen() {
           )}
         </Dialog>
       </Portal>
+
+      {Platform.OS !== 'web' && (
+        <BarcodeScannerModal
+          visible={scannerOpen}
+          mode="single"
+          onClose={() => setScannerOpen(false)}
+          onSingleResolved={handleSingleScanResolved}
+        />
+      )}
+      <ItemImagePreviewModal
+        item={
+          previewOpen && (localImageUri || imageUrl)
+            ? {
+                name: name.trim() || t('item_photo_pick_title'),
+                note,
+                barcode,
+                localImageUri,
+                imageUrl,
+              }
+            : null
+        }
+        onDismiss={() => setPreviewOpen(false)}
+      />
     </SalinoGradientBackground>
   );
 }

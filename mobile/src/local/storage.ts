@@ -285,8 +285,8 @@ export const localGetPendingTargetIds = async (
 export const mergeRemoteItems = async (
   householdId: string,
   remoteItems: ShoppingItem[],
-): Promise<void> => {
-  await runExclusive(KEYS.ITEMS(householdId), async () => {
+): Promise<ShoppingItem[]> => {
+  return runExclusive(KEYS.ITEMS(householdId), async () => {
     const protectedIds = await localGetPendingTargetIds(householdId, 'ITEM');
     const local = await readItemsRaw(householdId);
     const localById = new Map(local.map((i) => [i.id, i]));
@@ -306,7 +306,9 @@ export const mergeRemoteItems = async (
       }
     }
 
-    await writeItemsRaw(householdId, Array.from(localById.values()));
+    const merged = sortShoppingItems(Array.from(localById.values()));
+    await writeItemsRaw(householdId, merged);
+    return merged;
   });
 };
 
@@ -398,6 +400,7 @@ const PRESERVED_ASYNC_PREFIXES = [
   '@app_language',
   '@rtl_boot_reload_attempted',
   '@session_restore',
+  '@barcode_cache_v1',
 ] as const;
 
 function isPreservedAsyncKey(key: string): boolean {

@@ -37,15 +37,20 @@ export const shoppingRepository = {
     return subscribeToItems(
       householdId,
       async (remoteItems) => {
-        // Protected merge — keep local pending writes intact.
-        runBackground(mergeRemoteItems(householdId, remoteItems));
+        // Protected merge — keep local pending writes (including staged offline photos) intact
+        // in both local storage and Zustand while flush() finishes uploading them.
+        let itemsToDeliver = remoteItems;
+        try {
+          itemsToDeliver = await mergeRemoteItems(householdId, remoteItems);
+        } catch (e) {
+          if (__DEV__) {
+            // eslint-disable-next-line no-console
+            console.warn('[shoppingRepository] mergeRemoteItems failed', e);
+          }
+        }
         // Try flushing any pending ops while online.
         runBackground(flush(householdId));
-
-        // For Zustand we still pass the remote items directly — they reflect
-        // the authoritative server state. Pending local writes are already in
-        // the store via optimistic updates.
-        onData(remoteItems);
+        onData(itemsToDeliver);
       },
       onError
     );
@@ -77,6 +82,13 @@ export const shoppingRepository = {
       isUrgent: item.isUrgent,
       createdAt: now,
       updatedAt: now,
+      barcode: item.barcode ?? null,
+      imageUrl: item.imageUrl ?? null,
+      imageStoragePath: item.imageStoragePath ?? null,
+      ...(item.localImageUri ? { localImageUri: item.localImageUri } : {}),
+      priceCode: item.priceCode ?? null,
+      priceCodeFor: item.priceCodeFor ?? null,
+      priceLabel: item.priceLabel ?? null,
     };
 
     // Local-first: write local → enqueue → flush in background.

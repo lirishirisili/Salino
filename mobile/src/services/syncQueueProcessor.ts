@@ -5,6 +5,7 @@ import {
   localGetItems,
   localGetActivity,
   localGetRecurring,
+  localUpsertItem,
   localUpsertItemAndEnqueue,
   type PendingSyncOperation,
 } from '../local/storage';
@@ -74,28 +75,47 @@ export async function enqueueDelete(
   });
 }
 
+const activeFlushes = new Map<string, Promise<void>>();
+
 /**
- * Flush pending ops FIFO. On first failure, stop — remaining ops stay queued
- * for the next flush (foreground return, next mutation, or next snapshot).
+ * Flush pending ops FIFO, serialized per household so concurrent triggers
+ * (e.g. addItem + onSnapshot) never double-upload or race on staged files.
+ * On first failure, stop — remaining ops stay queued for the next flush.
  */
 export async function flush(householdId: string): Promise<void> {
-  const ops = await localGetPendingOps(householdId);
-  for (const op of ops) {
-    try {
-      switch (op.targetType) {
-        case 'ITEM':
-          await syncItem(op);
-          break;
-        case 'ACTIVITY':
-          await syncActivity(op);
-          break;
-        case 'RECURRING':
-          await syncRecurring(op);
-          break;
+  while (activeFlushes.has(householdId)) {
+    await activeFlushes.get(householdId);
+  }
+
+  const run = (async () => {
+    const ops = await localGetPendingOps(householdId);
+    for (const op of ops) {
+      try {
+        switch (op.targetType) {
+          case 'ITEM':
+            await syncItem(op);
+            break;
+          case 'ACTIVITY':
+            await syncActivity(op);
+            break;
+          case 'RECURRING':
+            await syncRecurring(op);
+            break;
+        }
+        await localRemovePendingOp(householdId, op.id);
+      } catch (err) {
+        console.warn(`[syncQueue] flush stopped on op=${op.id} type=${op.targetType}`, err);
+        break;
       }
-      await localRemovePendingOp(householdId, op.id);
-    } catch {
-      break;
+    }
+  })();
+
+  activeFlushes.set(householdId, run);
+  try {
+    await run;
+  } finally {
+    if (activeFlushes.get(householdId) === run) {
+      activeFlushes.delete(householdId);
     }
   }
 }
@@ -108,7 +128,34 @@ async function syncItem(op: PendingSyncOperation): Promise<void> {
   const items = await localGetItems(op.householdId);
   const item = items.find((i) => i.id === op.targetId);
   if (!item) return; // Local item gone — no-op (matches native)
-  await firestoreAddItem(op.householdId, item);
+
+  let itemToSync = item;
+  if (item.localImageUri && !item.imageUrl) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { uploadItemImage } = require('./itemImageService') as typeof import('./itemImageService');
+      const uploaded = await uploadItemImage(op.householdId, item.id, item.localImageUri);
+      itemToSync = {
+        ...item,
+        imageUrl: uploaded.imageUrl,
+        imageStoragePath: uploaded.imageStoragePath,
+        localImageUri: null,
+      };
+      await localUpsertItem(op.householdId, itemToSync);
+    } catch (err) {
+      const msg = (err as Error)?.message ?? '';
+      const code = (err as { code?: string })?.code ?? '';
+      if (msg === 'LOCAL_FILE_MISSING' || code === 'LOCAL_FILE_MISSING') {
+        // Staged file was wiped by OS: clear local URI so the item still syncs and queue doesn't deadlock.
+        itemToSync = { ...item, localImageUri: null };
+        await localUpsertItem(op.householdId, itemToSync);
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  await firestoreAddItem(op.householdId, itemToSync);
 }
 
 async function syncActivity(op: PendingSyncOperation): Promise<void> {

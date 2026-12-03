@@ -21,12 +21,21 @@ import { useCategoryAutoDetection } from '../../src/hooks/useCategoryAutoDetecti
 import { useVoiceInput } from '../../src/hooks/useVoiceInput';
 import { ItemCategory, ItemUnit, ShoppingItem } from '../../src/models';
 import {
+  BarcodeScannerModal,
+  ItemImagePreviewModal,
+  ItemMediaBar,
   ItemNameAutocompleteField,
   SalinoGradientBackground,
   SalinoPrimaryButton,
   SalinoSurfaceCard,
   SalinoWebInnerTopBar,
+  type SingleScanResult,
 } from '../../src/components';
+import {
+  deleteLocalStagedImage,
+  deleteRemoteItemImageIfUnused,
+} from '../../src/services/itemImageService';
+import { normalizeItemName } from '../../src/utils/textUtils';
 import { Layout, Typography, useIsDark, useThemeColors } from '../../src/theme';
 import { HouseholdHistoryIndex, AutocompleteSuggestion } from '../../src/services/householdHistoryIndex';
 import { suggestAutocomplete } from '../../src/services/itemNameAutocompleteEngine';
@@ -67,6 +76,18 @@ export default function EditItemScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [autoDetected, setAutoDetected] = useState(false);
+  const [barcode, setBarcode] = useState<string | null>(item?.barcode ?? null);
+  const [imageUrl, setImageUrl] = useState<string | null>(item?.imageUrl ?? null);
+  const [imageStoragePath, setImageStoragePath] = useState<string | null>(
+    item?.imageStoragePath ?? null,
+  );
+  const [localImageUri, setLocalImageUri] = useState<string | null>(
+    item?.localImageUri ?? null,
+  );
+  const [priceCode, setPriceCode] = useState<string | null>(item?.priceCode ?? null);
+  const [priceLabel, setPriceLabel] = useState<string | null>(item?.priceLabel ?? null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState<AutocompleteSuggestion[]>([]);
   const [isAutocompleteVisible, setIsAutocompleteVisible] = useState(false);
@@ -145,8 +166,51 @@ export default function EditItemScreen() {
       if (suggestion.quantity) {
         setQuantity(String(suggestion.quantity));
       }
+      if (!barcode && suggestion.barcode) {
+        setBarcode(suggestion.barcode);
+      }
+      if (!localImageUri && !imageUrl && suggestion.imageUrl) {
+        setImageUrl(suggestion.imageUrl);
+        setImageStoragePath(suggestion.imageStoragePath ?? null);
+      }
+      if (!priceCode && suggestion.priceCode) {
+        setPriceCode(suggestion.priceCode);
+        setPriceLabel(suggestion.priceLabel ?? null);
+      }
     },
-    [onSuggestionCategory],
+    [barcode, imageUrl, localImageUri, onSuggestionCategory, priceCode],
+  );
+
+  const handleSingleScanResolved = useCallback(
+    (res: SingleScanResult) => {
+      setBarcode(res.barcode);
+      if (res.priceCode) {
+        setPriceCode(res.priceCode);
+        setPriceLabel(res.priceLabel);
+      }
+      if (res.capturedLocalUri) {
+        if (localImageUri) void deleteLocalStagedImage(localImageUri);
+        setLocalImageUri(res.capturedLocalUri);
+        setImageUrl(null);
+        setImageStoragePath(null);
+      } else if (res.imageUrl && !localImageUri && !imageUrl) {
+        setImageUrl(res.imageUrl);
+        setImageStoragePath(res.imageStoragePath ?? null);
+      }
+      if (!name.trim() && res.name) {
+        setName(res.name);
+        setError(null);
+        if (res.category) {
+          onSuggestionCategory(res.category);
+        } else {
+          scheduleDetection(res.name);
+        }
+        if (res.unit && !unit) {
+          setUnit(res.unit);
+        }
+      }
+    },
+    [imageUrl, localImageUri, name, onSuggestionCategory, scheduleDetection, unit],
   );
 
   if (!item) {
@@ -170,16 +234,33 @@ export default function EditItemScreen() {
     if (!activeHouseholdId) return;
     setIsSaving(true);
     try {
+      const trimmedName = name.trim();
       const updated: ShoppingItem = {
         ...item,
-        name: name.trim(),
+        name: trimmedName,
         quantity: parseFloat(quantity) || 1,
         unit,
         category,
         note: note.trim(),
         isUrgent,
+        barcode,
+        imageUrl,
+        imageStoragePath,
+        localImageUri,
+        priceCode,
+        priceCodeFor: priceCode ? normalizeItemName(trimmedName) : null,
+        priceLabel,
       };
       await updateItem(activeHouseholdId, updated);
+      if (item.imageStoragePath && item.imageStoragePath !== updated.imageStoragePath) {
+        void deleteRemoteItemImageIfUnused(
+          activeHouseholdId,
+          item.imageStoragePath,
+          items,
+          recurringItems,
+          item.id,
+        );
+      }
       router.back();
     } catch (e) {
       setError('generic');
@@ -198,6 +279,18 @@ export default function EditItemScreen() {
           if (!activeHouseholdId) return;
           try {
             await deleteItem(activeHouseholdId, item.id, item.name);
+            if (item.localImageUri) {
+              void deleteLocalStagedImage(item.localImageUri);
+            }
+            if (item.imageStoragePath) {
+              void deleteRemoteItemImageIfUnused(
+                activeHouseholdId,
+                item.imageStoragePath,
+                items,
+                recurringItems,
+                item.id,
+              );
+            }
             router.back();
           } catch {
             Alert.alert('', t('error_generic'));
@@ -308,6 +401,39 @@ export default function EditItemScreen() {
               )}
 
               <View pointerEvents={isAutocompleteVisible ? 'none' : 'auto'}>
+              <View style={{ height: 14 }} />
+
+              <ItemMediaBar
+                imageUri={localImageUri || imageUrl}
+                barcode={barcode}
+                barcodeLabel={priceLabel}
+                disabled={isSaving || isAutocompleteVisible}
+                onImagePicked={(uri) => {
+                  if (localImageUri) void deleteLocalStagedImage(localImageUri);
+                  setLocalImageUri(uri);
+                  setImageUrl(null);
+                  setImageStoragePath(null);
+                }}
+                onImageRemove={() => {
+                  if (localImageUri) void deleteLocalStagedImage(localImageUri);
+                  setLocalImageUri(null);
+                  setImageUrl(null);
+                  setImageStoragePath(null);
+                }}
+                onImagePreview={() => setPreviewOpen(true)}
+                onScanBarcodePress={() => {
+                  Keyboard.dismiss();
+                  setScannerOpen(true);
+                }}
+                onBarcodeRemove={() => {
+                  if (barcode && priceCode === barcode) {
+                    setPriceCode(null);
+                    setPriceLabel(null);
+                  }
+                  setBarcode(null);
+                }}
+              />
+
               <View style={{ height: 16 }} />
 
               <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -476,6 +602,29 @@ export default function EditItemScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {Platform.OS !== 'web' && (
+        <BarcodeScannerModal
+          visible={scannerOpen}
+          mode="single"
+          onClose={() => setScannerOpen(false)}
+          onSingleResolved={handleSingleScanResolved}
+        />
+      )}
+      <ItemImagePreviewModal
+        item={
+          previewOpen && (localImageUri || imageUrl)
+            ? {
+                name: name.trim() || item.name,
+                note,
+                barcode,
+                localImageUri,
+                imageUrl,
+              }
+            : null
+        }
+        onDismiss={() => setPreviewOpen(false)}
+      />
     </SalinoGradientBackground>
   );
 }

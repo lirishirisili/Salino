@@ -6,12 +6,14 @@ import { useTranslation } from 'react-i18next';
 import { ShoppingItem, ItemCategory, ItemUnit } from '../../models';
 import { useIsDark, useThemeColors, Typography, BorderRadius } from '../../theme';
 import { CategoryChip } from './CategoryChip';
+import { ItemThumbnail } from '../media/ItemThumbnail';
 
 interface ShoppingItemsGroupCardProps {
   items: ShoppingItem[];
   onToggleBought: (item: ShoppingItem) => void;
   onItemPress: (item: ShoppingItem) => void;
   onDelete?: (item: ShoppingItem) => void;
+  onImagePress?: (item: ShoppingItem) => void;
 }
 
 /** Matches Android ShoppingItemsGroupCard — all items in one large rounded surface. */
@@ -20,6 +22,7 @@ function ShoppingItemsGroupCardComponent({
   onToggleBought,
   onItemPress,
   onDelete,
+  onImagePress,
 }: ShoppingItemsGroupCardProps) {
   const isDark = useIsDark();
   const colors = useThemeColors();
@@ -58,6 +61,7 @@ function ShoppingItemsGroupCardComponent({
               onToggleBought={onToggleBought}
               onPress={onItemPress}
               onDelete={onDelete}
+              onImagePress={onImagePress}
               showDivider={index !== items.length - 1}
             />
           </View>
@@ -74,12 +78,14 @@ const ShoppingItemRow = React.memo(function ShoppingItemRow({
   onToggleBought,
   onPress,
   onDelete,
+  onImagePress,
   showDivider,
 }: {
   item: ShoppingItem;
   onToggleBought: (item: ShoppingItem) => void;
   onPress: (item: ShoppingItem) => void;
   onDelete?: (item: ShoppingItem) => void;
+  onImagePress?: (item: ShoppingItem) => void;
   showDivider: boolean;
 }) {
   const { t } = useTranslation();
@@ -93,6 +99,7 @@ const ShoppingItemRow = React.memo(function ShoppingItemRow({
 
   const unitLabel = item.unit ? t(`unit_${(item.unit as string).toLowerCase()}`) : '';
   const qtyText = item.quantity > 0 ? formatQty(item.quantity) : '';
+  const thumbUri = item.localImageUri || item.imageUrl || null;
 
   return (
     <>
@@ -181,14 +188,33 @@ const ShoppingItemRow = React.memo(function ShoppingItemRow({
               {t('shopping_list_bought_by', { name: item.boughtByName })}
             </Text>
           ) : null}
+          {!!item.barcode && (
+            <MaterialCommunityIcons
+              name="barcode"
+              size={14}
+              color={colors.onSurfaceVariant}
+            />
+          )}
         </View>
       </Pressable>
+
+      {thumbUri && (
+        <View style={[styles.thumbSlot, isBought && { opacity: 0.65 }]}>
+          <ItemThumbnail
+            uri={thumbUri}
+            size={44}
+            borderRadius={10}
+            onPress={onImagePress ? () => onImagePress(item) : undefined}
+            accessibilityLabel={item.name}
+          />
+        </View>
+      )}
 
       {/* Right delete */}
       {handleDelete && !isBought ? (
         <Pressable
           onPress={handleDelete}
-          hitSlop={8}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
           style={styles.deleteHit}
           accessibilityLabel={`${t('shopping_list_delete')}: ${item.name}`}
           accessibilityRole="button"
@@ -247,6 +273,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  thumbSlot: {
+    marginStart: 6,
+    marginEnd: 10,
   },
   middle: {
     flex: 1,

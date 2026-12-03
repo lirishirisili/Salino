@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useRouter, useSegments } from 'expo-router';
 
 import { useAuthStore, useHouseholdStore, useShoppingStore } from '../../hooks';
+import { useIsHouseholdReadOnly } from '../../hooks/useHouseholdExpiry';
 import {
   TOUR_ENABLED,
   hasCompletedTour,
@@ -65,13 +66,14 @@ function sleep(ms: number) {
 
 /** Tour logic controller — lives inside the main stack for router access. */
 export function TourController() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const segments = useSegments();
 
   const uid = useAuthStore((s) => s.user?.uid);
   const isSignedIn = useAuthStore((s) => s.isSignedIn);
   const activeHouseholdId = useHouseholdStore((s) => s.activeHouseholdId);
+  const isReadOnly = useIsHouseholdReadOnly();
   // Wait for the first Firestore snapshot before auto-starting — empty local
   // cache must not look "ready" or existing users briefly see tour demo data.
   const hasReceivedRemoteSnapshot = useShoppingStore((s) => s.hasReceivedRemoteSnapshot);
@@ -81,6 +83,7 @@ export function TourController() {
   const mode = useTourStore((s) => s.mode);
   const stepIndex = useTourStore((s) => s.stepIndex);
   const replayRequested = useTourStore((s) => s.replayRequested);
+  const replayMode = useTourStore((s) => s.replayMode);
   const bootstrapStatus = useTourStore((s) => s.bootstrapStatus);
   const start = useTourStore((s) => s.start);
   const stop = useTourStore((s) => s.stop);
@@ -92,7 +95,7 @@ export function TourController() {
   const markBootstrapDone = useTourStore((s) => s.markBootstrapDone);
   const resetBootstrap = useTourStore((s) => s.resetBootstrap);
 
-  const steps = useMemo(() => stepsForUser(mode), [mode]);
+  const steps = useMemo(() => stepsForUser(mode, i18n.language), [mode, i18n.language]);
   const currentStep: TourStep | null = steps[stepIndex] ?? null;
 
   const [, setReady] = useState(false);
@@ -173,6 +176,10 @@ export function TourController() {
   useEffect(() => {
     if (!TOUR_ENABLED || autoStartChecked.current || autoStartPending.current) return;
     if (!isSignedIn || !activeHouseholdId || !shoppingListReady || !isOnShoppingList || !uid) return;
+    if (isReadOnly) {
+      markBootstrapDone();
+      return;
+    }
 
     const requestId = ++autoStartRequestId.current;
     autoStartPending.current = true;
@@ -207,6 +214,7 @@ export function TourController() {
     shoppingListReady,
     isOnShoppingList,
     uid,
+    isReadOnly,
     start,
     markBootstrapDone,
   ]);
@@ -214,13 +222,15 @@ export function TourController() {
   useEffect(() => {
     if (!replayRequested || !isSignedIn || !activeHouseholdId || !shoppingListReady) return;
 
+    const requestedMode = replayMode;
     clearReplayRequest();
     goRouteIfNeeded(router, 'shopping-list', currentTourRouteRef.current);
     InteractionManager.runAfterInteractions(() => {
-      requestAnimationFrame(() => start());
+      requestAnimationFrame(() => start(requestedMode));
     });
   }, [
     replayRequested,
+    replayMode,
     isSignedIn,
     activeHouseholdId,
     shoppingListReady,
@@ -275,7 +285,12 @@ export function TourController() {
 
       const isWhatsNew = mode === 'whatsNew';
       const stepLabel = isWhatsNew
-        ? t('tour.whatsNew.badge')
+        ? steps.length > 1
+          ? `${t('tour.whatsNew.badge')} · ${t('tour.stepOf', {
+              current: stepIndex + 1,
+              total: steps.length,
+            })}`
+          : t('tour.whatsNew.badge')
         : t('tour.stepOf', {
             current: stepIndex + 1,
             total: steps.length,
@@ -287,7 +302,7 @@ export function TourController() {
         isLast: stepIndex >= steps.length - 1,
         sheetPlacement,
         finishLabel: isWhatsNew ? t('tour.whatsNew.gotIt') : undefined,
-        hideSkip: isWhatsNew,
+        hideSkip: isWhatsNew && stepIndex >= steps.length - 1,
       });
       lastPreparedStepId.current = currentStep.id;
       setReady(true);

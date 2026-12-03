@@ -333,3 +333,60 @@ export function searchProducts(chains: Map<string, LoadedChain>, query: string, 
     maxPrice: h.maxPrice,
   }));
 }
+
+/** Exact barcode lookup across all loaded chains, with optional min/max prices in the given stores. */
+export function lookupBarcode(chains: Map<string, LoadedChain>, rawCode: string, storeRefs: string[] = []): ProductHit | null {
+  const code = String(rawCode ?? "").replace(/\D/g, "").replace(/^0+/, "");
+  if (!/^\d{4,18}$/.test(code)) return null;
+
+  const stores = storeRefs
+    .map(parseStoreRef)
+    .filter((p): p is { chain: string; store: string } => !!p)
+    .map((p) => ({ chain: chains.get(p.chain), store: chains.get(p.chain)?.stores.get(p.store) }))
+    .filter((x): x is { chain: LoadedChain; store: CompiledStore } => !!x.chain && !!x.store);
+
+  let name = "";
+  let maker = "";
+  let size = "";
+  let weighted = false;
+  let chainCount = 0;
+
+  for (const chain of chains.values()) {
+    const idx = chain.codeToIdx.get(code);
+    if (idx === undefined) continue;
+    const storedCode = chain.items.c[idx];
+    if (storedCode.startsWith("i")) continue;
+    chainCount++;
+    const candidateName = chain.names[idx] ?? "";
+    if (candidateName.length > name.length) name = candidateName;
+    const candidateMaker = chain.items.m[idx] ?? "";
+    if (candidateMaker.length > maker.length) maker = candidateMaker;
+    const w = chain.items.w[idx] === 1;
+    if (!size) size = describeSize(chain.sizes[idx], w);
+    if (w) weighted = true;
+  }
+
+  if (chainCount === 0 || !name) return null;
+
+  let minPrice: number | null = null;
+  let maxPrice: number | null = null;
+  for (const { chain, store } of stores) {
+    const idx = chain.codeToIdx.get(code);
+    if (idx === undefined) continue;
+    const p = priceAt(chain, store.pg, idx);
+    if (p == null) continue;
+    minPrice = minPrice == null ? p : Math.min(minPrice, p);
+    maxPrice = maxPrice == null ? p : Math.max(maxPrice, p);
+  }
+
+  return {
+    code,
+    name,
+    maker,
+    size,
+    weighted,
+    chains: chainCount,
+    minPrice,
+    maxPrice,
+  };
+}

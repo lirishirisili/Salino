@@ -23,6 +23,14 @@ export interface ShoppingItem {
   priceCodeFor?: string | null;
   /** Product name of the locked barcode, for display. */
   priceLabel?: string | null;
+  /** Scanned EAN/UPC/Code128 barcode attached to this item. */
+  barcode?: string | null;
+  /** Remote HTTPS URL of the item image (Firebase Storage or catalog URL). */
+  imageUrl?: string | null;
+  /** Firebase Storage object path (`households/{hid}/items/...`) when uploaded by this household; null for external catalog URLs. */
+  imageStoragePath?: string | null;
+  /** Local-only staged file URI used before background upload completes. Never written to Firestore. */
+  localImageUri?: string | null;
 }
 
 export interface Household {
@@ -110,6 +118,9 @@ export interface RecurringItem {
   lastCompletedAt: Timestamp | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
+  barcode?: string | null;
+  imageUrl?: string | null;
+  imageStoragePath?: string | null;
 }
 
 export interface SuggestionItem {
@@ -123,6 +134,12 @@ export interface SuggestionItem {
   reason: string;
   source: string;
   recurringItemId: string | null;
+  barcode?: string | null;
+  imageUrl?: string | null;
+  imageStoragePath?: string | null;
+  priceCode?: string | null;
+  priceCodeFor?: string | null;
+  priceLabel?: string | null;
 }
 
 export interface DuplicateMatch {

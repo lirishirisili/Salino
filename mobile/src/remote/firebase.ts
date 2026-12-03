@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { initializeAuth, getReactNativePersistence } from 'firebase/auth';
 import { initializeFirestore } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
+import { getStorage } from 'firebase/storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { firebaseConfig } from './firebaseConfig';
 
@@ -25,5 +26,7 @@ export const functions = getFunctions(app, 'europe-west1');
 
 /** Price comparison runs in Tel Aviv (me-west1), next to the chains' price portals. */
 export const pricesFunctions = getFunctions(app, 'me-west1');
+
+export const storage = getStorage(app);
 
 export default app;

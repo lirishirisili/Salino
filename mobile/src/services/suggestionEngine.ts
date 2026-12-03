@@ -35,6 +35,9 @@ export function buildSuggestions(
       reason: 'recurring',
       source: SuggestionSource.RECURRING,
       recurringItemId: r.id,
+      barcode: r.barcode ?? null,
+      imageUrl: r.imageUrl ?? null,
+      imageStoragePath: r.imageStoragePath ?? null,
     });
   }
 
@@ -69,6 +72,12 @@ export function buildSuggestions(
         reason: 'frequent',
         source: SuggestionSource.FREQUENT,
         recurringItemId: null,
+        barcode: item.barcode ?? null,
+        imageUrl: item.imageUrl ?? null,
+        imageStoragePath: item.imageStoragePath ?? null,
+        priceCode: item.priceCode ?? null,
+        priceCodeFor: item.priceCodeFor ?? null,
+        priceLabel: item.priceLabel ?? null,
       });
     }
   }
@@ -95,6 +104,12 @@ export function buildSuggestions(
         reason: 'recent',
         source: SuggestionSource.RECENT,
         recurringItemId: null,
+        barcode: item.barcode ?? null,
+        imageUrl: item.imageUrl ?? null,
+        imageStoragePath: item.imageStoragePath ?? null,
+        priceCode: item.priceCode ?? null,
+        priceCodeFor: item.priceCodeFor ?? null,
+        priceLabel: item.priceLabel ?? null,
       });
     }
   }

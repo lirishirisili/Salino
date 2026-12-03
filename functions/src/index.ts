@@ -2,6 +2,7 @@ import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getMessaging, Message } from "firebase-admin/messaging";
+import { getStorage } from "firebase-admin/storage";
 import { defineSecret } from "firebase-functions/params";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import {
@@ -878,6 +879,10 @@ export const processTemporaryHouseholds = onSchedule(
             doc.id,
             membersSnap.docs.map((m) => m.id)
           );
+          await getStorage()
+            .bucket("salino-aaf86.firebasestorage.app")
+            .deleteFiles({ prefix: `households/${doc.id}/items/` })
+            .catch((e) => console.warn(`[tempHomes] storage cleanup household=${doc.id} failed`, e));
           await db.recursiveDelete(doc.ref);
           deleted += 1;
         } else if (action.kind === "ended") {

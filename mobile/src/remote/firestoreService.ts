@@ -146,10 +146,20 @@ export const subscribeToRecurringItems = (
   );
 };
 
+// Local-only and undefined fields must never reach Firestore setDoc/updateDoc.
+function stripLocalAndUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'localImageUri' || v === undefined) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 // CRUD operations
 export const firestoreAddItem = async (householdId: string, item: Omit<ShoppingItem, 'id'> & { id: string }) => {
   const ref = doc(db, 'households', householdId, 'items', item.id);
-  await setDoc(ref, item);
+  await setDoc(ref, stripLocalAndUndefined(item as unknown as Record<string, unknown>));
 };
 
 export const firestoreUpdateItem = async (
@@ -158,7 +168,10 @@ export const firestoreUpdateItem = async (
   data: Partial<ShoppingItem>
 ) => {
   const ref = doc(db, 'households', householdId, 'items', itemId);
-  await updateDoc(ref, { ...data, updatedAt: Timestamp.now() });
+  await updateDoc(ref, {
+    ...stripLocalAndUndefined(data as unknown as Record<string, unknown>),
+    updatedAt: Timestamp.now(),
+  });
 };
 
 export const firestoreDeleteItem = async (householdId: string, itemId: string) => {
@@ -168,7 +181,7 @@ export const firestoreDeleteItem = async (householdId: string, itemId: string) =
 
 export const firestoreLogActivity = async (householdId: string, log: Omit<ActivityLog, 'id'> & { id: string }) => {
   const ref = doc(db, 'households', householdId, 'activity', log.id);
-  await setDoc(ref, log);
+  await setDoc(ref, stripLocalAndUndefined(log as unknown as Record<string, unknown>));
 };
 
 export const firestoreUpsertRecurring = async (
@@ -176,7 +189,7 @@ export const firestoreUpsertRecurring = async (
   item: RecurringItem
 ) => {
   const ref = doc(db, 'households', householdId, 'recurringItems', item.id);
-  await setDoc(ref, item, { merge: true });
+  await setDoc(ref, stripLocalAndUndefined(item as unknown as Record<string, unknown>), { merge: true });
 };
 
 export const firestoreDeleteRecurring = async (householdId: string, itemId: string) => {
@@ -381,6 +394,10 @@ export const firestoreDeleteHousehold = async (householdId: string): Promise<voi
   await deleteCollection(itemsCol(householdId));
   await deleteCollection(activityCol(householdId));
   await deleteCollection(recurringCol(householdId));
+  // Clean Storage before deleting members so storage.rules membership checks still pass.
+  await import('../services/itemImageService')
+    .then((m) => m.deleteAllHouseholdItemImages(householdId))
+    .catch(() => undefined);
   await deleteDoc(hRef);
   if (inviteCode) {
     await deleteDoc(inviteCodeDoc(inviteCode)).catch(() => undefined);

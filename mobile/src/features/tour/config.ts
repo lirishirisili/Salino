@@ -5,10 +5,10 @@ export const TOUR_STORAGE_KEY_PREFIX = '@salino/tour_completed_v3';
 
 /**
  * Current "what's new" announcement; users who saw it are stored under this id.
- * History: 'trip_homes' (1.3.54) → 'ai_paste_v1' (AI paste, quick add, undo,
- * supermarket mode, recurring items).
+ * History: 'trip_homes' (1.3.54) → 'ai_paste_v1' (1.3.55) →
+ * 'barcode_photos_prices_v1' (barcode scanner, item photos, price comparison, AI smart list / photo-to-list / forgotten).
  */
-export const WHATS_NEW_ID = 'ai_paste_v1';
+export const WHATS_NEW_ID = 'barcode_photos_prices_v1';
 export const WHATS_NEW_STORAGE_KEY_PREFIX = '@salino/whats_new';
 
 /** Wait after switching screens before showing a step. */

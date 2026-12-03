@@ -16,7 +16,7 @@ import * as Haptics from 'expo-haptics';
 import { useShoppingStore, useHouseholdStore } from '../../src/hooks';
 import { useLeaveIfReadOnly } from '../../src/hooks/useHouseholdExpiry';
 import { ShoppingItem, ItemCategory } from '../../src/models';
-import { BackArrowIcon, EmptyState, SalinoGradientBackground } from '../../src/components';
+import { BackArrowIcon, EmptyState, ItemImagePreviewModal, ItemThumbnail, SalinoGradientBackground } from '../../src/components';
 import { Typography, useThemeColors } from '../../src/theme';
 import { auth } from '../../src/remote/firebase';
 import { MrecAd } from '../../src/components/ads';
@@ -48,6 +48,7 @@ export default function SupermarketModeScreen() {
   // Undo for the latest check-off / "not found" shown in the snackbar.
   const [snackUndo, setSnackUndo] = useState<(() => void) | null>(null);
   const [boughtExpanded, setBoughtExpanded] = useState(true);
+  const [previewImageItem, setPreviewImageItem] = useState<ShoppingItem | null>(null);
 
   // Session state — matches Android SupermarketModeViewModel.sessionBoughtItems.
   // Items the user explicitly marked bought DURING this supermarket session.
@@ -277,6 +278,7 @@ export default function SupermarketModeScreen() {
                         onBought={() => handleBought(item)}
                         onNotFound={() => handleNotFound(item)}
                         onUndoNotFound={() => handleUndoNotFound(item)}
+                        onImagePress={() => setPreviewImageItem(item)}
                       />
                     ))}
                 </View>
@@ -347,6 +349,11 @@ export default function SupermarketModeScreen() {
       >
         {snackMsg}
       </Snackbar>
+
+      <ItemImagePreviewModal
+        item={previewImageItem}
+        onDismiss={() => setPreviewImageItem(null)}
+      />
     </SalinoGradientBackground>
   );
 }
@@ -578,12 +585,14 @@ function ItemRow({
   onBought,
   onNotFound,
   onUndoNotFound,
+  onImagePress,
 }: {
   item: ShoppingItem;
   isNotFound: boolean;
   onBought: () => void;
   onNotFound: () => void;
   onUndoNotFound: () => void;
+  onImagePress?: () => void;
 }) {
   const { t } = useTranslation();
   const colors = useThemeColors();
@@ -681,8 +690,8 @@ function ItemRow({
         >
           {item.isUrgent ? `${item.name} ❗` : item.name}
         </Text>
-        {(item.quantity !== 1 || item.unit || item.note) && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+        {(item.quantity !== 1 || item.unit || item.note || item.barcode) && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
             {(item.quantity !== 1 || item.unit) && (
               <Text
                 style={[
@@ -710,9 +719,23 @@ function ItemRow({
                 </Text>
               </>
             ) : null}
+            {!!item.barcode && (
+              <MaterialCommunityIcons name="barcode" size={14} color={colors.outline} />
+            )}
           </View>
         )}
       </View>
+      {(item.localImageUri || item.imageUrl) && (
+        <View style={{ marginEnd: 8 }}>
+          <ItemThumbnail
+            uri={item.localImageUri || item.imageUrl}
+            size={44}
+            borderRadius={10}
+            onPress={onImagePress}
+            accessibilityLabel={item.name}
+          />
+        </View>
+      )}
       <Pressable
         onPress={onNotFound}
         hitSlop={6}

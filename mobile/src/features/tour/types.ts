@@ -8,6 +8,9 @@ export type TourAnchorId =
   | 'list.homes'
   | 'list.quickAdd'
   | 'list.paste'
+  | 'list.barcode'
+  | 'list.aiActions'
+  | 'list.priceCompare'
   | 'settings.invite'
   | 'settings.recurring'
   | 'history.title';

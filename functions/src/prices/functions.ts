@@ -1,7 +1,7 @@
 import { logger } from "firebase-functions/v2";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { compareBasket, MAX_STORES, searchProducts } from "./compare";
+import { compareBasket, lookupBarcode, MAX_STORES, searchProducts } from "./compare";
 import { allowRequest, getDataset, getStoresIndex, runGeocode, runIngest, sanitizeItems, sanitizeRefs } from "./service";
 import { CHAINS } from "./sources";
 
@@ -118,6 +118,16 @@ export const prices = onCall(
       const stores = sanitizeRefs(data.stores, MAX_STORES);
       const chains = await getDataset();
       return { results: searchProducts(chains, query, stores) };
+    }
+
+    if (action === "barcode") {
+      if (!allowRequest(uid, 60, "barcode")) throw new HttpsError("resource-exhausted", "Too many requests.");
+      const rawCode = typeof data.code === "string" ? data.code.trim().slice(0, 24) : "";
+      if (!/^\d{4,18}$/.test(rawCode.replace(/\D/g, ""))) return { product: null };
+      const stores = sanitizeRefs(data.stores, MAX_STORES);
+      const chains = await getDataset();
+      if (chains.size === 0) return { product: null };
+      return { product: lookupBarcode(chains, rawCode, stores) };
     }
 
     throw new HttpsError("invalid-argument", "Unknown action.");

@@ -1,0 +1,21 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isMember(hid) {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/households/$(hid)/members/$(request.auth.uid));
+    }
+
+    match /households/{hid}/items/{fileName} {
+      allow read: if isMember(hid);
+      allow create, update: if isMember(hid)
+        && request.resource.size < 512 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isMember(hid);
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

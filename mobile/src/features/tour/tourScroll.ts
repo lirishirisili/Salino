@@ -27,8 +27,13 @@ const scrollers = new Map<TourScrollScreen, ScrollerRegistration>();
 
 const SCROLL_TARGETS: Partial<Record<TourAnchorId, TourScrollScreen>> = {
   'list.hero': 'shopping-list',
+  'list.quickAdd': 'shopping-list',
+  'list.barcode': 'shopping-list',
+  'list.aiActions': 'shopping-list',
+  'list.priceCompare': 'shopping-list',
   'list.filters': 'shopping-list',
   'settings.invite': 'settings',
+  'settings.recurring': 'settings',
 };
 
 const SCROLL_PADDING = 16;

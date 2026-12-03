@@ -12,6 +12,12 @@ export interface AutocompleteSuggestion {
   quantity?: number;
   purchaseCount?: number;
   lastUsedAtMillis?: number;
+  barcode?: string | null;
+  imageUrl?: string | null;
+  imageStoragePath?: string | null;
+  priceCode?: string | null;
+  priceCodeFor?: string | null;
+  priceLabel?: string | null;
 }
 
 interface HistoryRecord {
@@ -24,6 +30,12 @@ interface HistoryRecord {
   activeBoost: number;
   recurringBoost: number;
   lastUsedAtMillis: number;
+  barcode?: string | null;
+  imageUrl?: string | null;
+  imageStoragePath?: string | null;
+  priceCode?: string | null;
+  priceCodeFor?: string | null;
+  priceLabel?: string | null;
 }
 
 export class HouseholdHistoryIndex {
@@ -74,6 +86,16 @@ export class HouseholdHistoryIndex {
       record.category = item.category as ItemCategory;
       record.unit = item.unit;
       record.quantity = item.quantity;
+      if (item.barcode) record.barcode = item.barcode;
+      if (item.imageUrl) {
+        record.imageUrl = item.imageUrl;
+        record.imageStoragePath = item.imageStoragePath ?? null;
+      }
+      if (item.priceCode && item.priceCodeFor === item.normalizedName) {
+        record.priceCode = item.priceCode;
+        record.priceCodeFor = item.priceCodeFor;
+        record.priceLabel = item.priceLabel ?? null;
+      }
       const millis = getEpoch(item);
       if (millis >= record.lastUsedAtMillis) record.lastUsedAtMillis = millis;
     }
@@ -99,6 +121,16 @@ export class HouseholdHistoryIndex {
       record.category = item.category as ItemCategory;
       record.unit = item.unit;
       record.quantity = item.quantity;
+      if (item.barcode) record.barcode = item.barcode;
+      if (item.imageUrl) {
+        record.imageUrl = item.imageUrl;
+        record.imageStoragePath = item.imageStoragePath ?? null;
+      }
+      if (item.priceCode && item.priceCodeFor === item.normalizedName) {
+        record.priceCode = item.priceCode;
+        record.priceCodeFor = item.priceCodeFor;
+        record.priceLabel = item.priceLabel ?? null;
+      }
       const millis = getEpoch(item);
       if (millis >= record.lastUsedAtMillis) record.lastUsedAtMillis = millis;
     }
@@ -123,6 +155,11 @@ export class HouseholdHistoryIndex {
       if (!record.displayName) record.displayName = item.name.trim();
       if (!record.category) record.category = item.category as ItemCategory;
       if (record.unit === undefined) record.unit = item.unit;
+      if (!record.barcode && item.barcode) record.barcode = item.barcode;
+      if (!record.imageUrl && item.imageUrl) {
+        record.imageUrl = item.imageUrl;
+        record.imageStoragePath = item.imageStoragePath ?? null;
+      }
       record.quantity = item.quantity;
       const millis = item.updatedAt?.toMillis() ?? item.lastCompletedAt?.toMillis() ?? item.createdAt?.toMillis() ?? 0;
       if (millis >= record.lastUsedAtMillis) record.lastUsedAtMillis = millis;
@@ -174,8 +211,37 @@ export class HouseholdHistoryIndex {
           quantity: entry!.record.quantity,
           purchaseCount: entry!.record.purchaseCount,
           lastUsedAtMillis: entry!.record.lastUsedAtMillis,
+          barcode: entry!.record.barcode ?? null,
+          imageUrl: entry!.record.imageUrl ?? null,
+          imageStoragePath: entry!.record.imageStoragePath ?? null,
+          priceCode: entry!.record.priceCode ?? null,
+          priceCodeFor: entry!.record.priceCodeFor ?? null,
+          priceLabel: entry!.record.priceLabel ?? null,
         }),
       );
+  }
+
+  getHistoryMetadataForName(name: string): {
+    barcode: string | null;
+    imageUrl: string | null;
+    imageStoragePath: string | null;
+    priceCode: string | null;
+    priceCodeFor: string | null;
+    priceLabel: string | null;
+  } | null {
+    const key = normalizeItemName(name);
+    if (!key) return null;
+    const record = this.records.get(key);
+    if (!record) return null;
+    if (!record.barcode && !record.imageUrl && !record.priceCode) return null;
+    return {
+      barcode: record.barcode ?? null,
+      imageUrl: record.imageUrl ?? null,
+      imageStoragePath: record.imageStoragePath ?? null,
+      priceCode: record.priceCode ?? null,
+      priceCodeFor: record.priceCodeFor ?? null,
+      priceLabel: record.priceLabel ?? null,
+    };
   }
 
   normalizedNames(): Set<string> {

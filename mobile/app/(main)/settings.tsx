@@ -658,11 +658,22 @@ export default function SettingsScreen() {
               mode="outlined"
               icon="map-marker-path"
               onPress={() => {
-                requestTourReplay();
+                requestTourReplay('full');
                 router.back();
               }}
             >
               {t('tour.replay')}
+            </Button>
+            <Button
+              mode="text"
+              icon="creation"
+              style={{ marginTop: 8 }}
+              onPress={() => {
+                requestTourReplay('whatsNew');
+                router.back();
+              }}
+            >
+              {t('tour.replayWhatsNew')}
             </Button>
           </SalinoSurfaceCard>
 

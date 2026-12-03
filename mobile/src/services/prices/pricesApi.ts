@@ -67,3 +67,8 @@ export async function searchProducts(query: string, stores: string[]): Promise<P
   const res = await callPrices({ action: 'search', query, stores });
   return ((res.data as { results?: ProductHit[] })?.results ?? []) as ProductHit[];
 }
+
+export async function lookupProductByBarcode(code: string, stores: string[] = []): Promise<ProductHit | null> {
+  const res = await callPrices({ action: 'barcode', code, stores });
+  return ((res.data as { product?: ProductHit | null })?.product ?? null) as ProductHit | null;
+}

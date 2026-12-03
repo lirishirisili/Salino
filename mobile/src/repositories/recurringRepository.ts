@@ -52,6 +52,9 @@ export const recurringRepository = {
       category: ItemCategory;
       note: string;
       intervalDays: number;
+      barcode?: string | null;
+      imageUrl?: string | null;
+      imageStoragePath?: string | null;
     }
   ): Promise<RecurringItem> => {
     const now = Timestamp.now();
@@ -72,6 +75,9 @@ export const recurringRepository = {
       lastCompletedAt: null,
       createdAt: now,
       updatedAt: now,
+      barcode: data.barcode ?? null,
+      imageUrl: data.imageUrl ?? null,
+      imageStoragePath: data.imageStoragePath ?? null,
     };
 
     // Local-first.
