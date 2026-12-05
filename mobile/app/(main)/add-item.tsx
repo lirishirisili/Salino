@@ -469,20 +469,27 @@ export default function AddItemScreen() {
   const handleSingleScanResolved = useCallback(
     (res: SingleScanResult) => {
       setBarcode(res.barcode);
-      if (res.priceCode) {
-        setPriceCode(res.priceCode);
-        setPriceLabel(res.priceLabel);
-      }
-      if (res.capturedLocalUri) {
-        if (localImageUri) void deleteLocalStagedImage(localImageUri);
-        setLocalImageUri(res.capturedLocalUri);
+      setPriceCode(res.priceCode ?? null);
+      setPriceLabel(res.priceLabel ?? null);
+
+      const scannedLocalUri = res.capturedLocalUri ?? res.localImageUri ?? null;
+      if (scannedLocalUri) {
+        if (localImageUri && localImageUri !== scannedLocalUri) {
+          void deleteLocalStagedImage(localImageUri);
+        }
+        setLocalImageUri(scannedLocalUri);
         setImageUrl(null);
         setImageStoragePath(null);
-      } else if (res.imageUrl && !localImageUri && !imageUrl) {
+      } else if (res.imageUrl) {
+        if (localImageUri) {
+          void deleteLocalStagedImage(localImageUri);
+          setLocalImageUri(null);
+        }
         setImageUrl(res.imageUrl);
         setImageStoragePath(res.imageStoragePath ?? null);
       }
-      if (!name.trim() && res.name) {
+
+      if (res.name) {
         setName(res.name);
         setError(null);
         if (res.category) {
@@ -495,7 +502,7 @@ export default function AddItemScreen() {
         }
       }
     },
-    [imageUrl, localImageUri, name, onSuggestionCategory, scheduleDetection, unit],
+    [localImageUri, onSuggestionCategory, scheduleDetection, unit],
   );
 
   const errorText =
@@ -913,6 +920,8 @@ export default function AddItemScreen() {
           mode="single"
           onClose={() => setScannerOpen(false)}
           onSingleResolved={handleSingleScanResolved}
+          allowSwitchToBatch={!name.trim() && !note.trim()}
+          onBatchFinishedFromSingle={() => router.back()}
         />
       )}
       <ItemImagePreviewModal

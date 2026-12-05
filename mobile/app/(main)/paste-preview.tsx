@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { Menu, Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
 import { useShoppingStore } from '../../src/hooks';
@@ -31,7 +30,7 @@ import {
 } from '../../src/services/aiListParser';
 import { maybeShowInterstitial, preloadInterstitial } from '../../src/services/interstitialAd';
 import { LEVELPLAY_PLACEMENTS } from '../../src/config/levelPlay';
-import { MrecAd } from '../../src/components/ads';
+import { MrecAd, useMainBottomInset } from '../../src/components/ads';
 import { findDuplicate } from '../../src/services';
 import { DuplicateReason, ItemCategory, ItemUnit } from '../../src/models';
 import {
@@ -66,7 +65,7 @@ function formatQty(q: number): string {
 export default function PastePreviewScreen() {
   const { t, i18n } = useTranslation();
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const mainBottomInset = useMainBottomInset();
   useLeaveIfReadOnly();
 
   const text = usePastePreviewStore((s) => s.text);
@@ -261,7 +260,7 @@ export default function PastePreviewScreen() {
           </View>
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.footer, { paddingBottom: mainBottomInset + 12 }]}>
           <SalinoPrimaryButton
             text={t('paste_preview_add', { count: included.length })}
             onPress={() => void handleAdd()}

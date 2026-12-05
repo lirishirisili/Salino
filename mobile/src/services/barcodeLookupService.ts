@@ -169,7 +169,7 @@ async function writeBarcodeCache(key: string, entry: CachedBarcodeEntry): Promis
 }
 
 function pickOffImageUrl(p?: OffProductResponse['product']): string | null {
-  const candidates = [p?.image_front_small_url, p?.image_front_url];
+  const candidates = [p?.image_front_url, p?.image_front_small_url];
   for (const url of candidates) {
     if (typeof url === 'string' && url.startsWith('https://')) {
       return url;

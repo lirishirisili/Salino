@@ -70,7 +70,7 @@ import { usePhotoList } from '../../src/hooks/usePhotoList';
 import { findForgottenItems } from '../../src/utils/forgottenItems';
 import { requestFeatureUse } from '../../src/services/featureUnlock';
 import { ForgottenItemsDialog } from '../../src/components/ForgottenItemsDialog';
-import { NativeListAd } from '../../src/components/ads';
+import { NativeListAd, useMainBannerHeight, useMainBottomInset } from '../../src/components/ads';
 import { PriceCompareEntryCard } from '../../src/components/prices/PriceCompareEntryCard';
 import { isPriceCompareAvailable } from '../../src/services/prices/availability';
 
@@ -81,7 +81,8 @@ const NOOP = () => {};
 export default function ShoppingListScreen() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { t, i18n } = useTranslation();
-  const insets = useSafeAreaInsets();
+  const mainBottomInset = useMainBottomInset();
+  const bannerHeight = useMainBannerHeight();
   const colors = useThemeColors();
   const isDark = useIsDark();
   const activeHouseholdId = useHouseholdStore((s) => s.activeHouseholdId);
@@ -621,7 +622,7 @@ export default function ShoppingListScreen() {
       style={{
         width: Math.min(windowWidth, Layout.maxContentWidth),
         paddingHorizontal: Layout.horizontalPadding,
-        paddingBottom: 130,
+        paddingBottom: 130 + mainBottomInset,
       }}
     >
       <HouseholdHeader />
@@ -844,7 +845,7 @@ export default function ShoppingListScreen() {
 
       {!showInitialLoading && !readOnly && (
         <View
-          style={[styles.fabRow, { paddingBottom: 12 }]}
+          style={[styles.fabRow, { paddingBottom: mainBottomInset + 12 }]}
           pointerEvents="box-none"
         >
           <View
@@ -988,7 +989,7 @@ export default function ShoppingListScreen() {
           onDismiss={clearUndo}
           duration={5000}
           // Sit above the FAB row so it never covers "add" / "supermarket".
-          wrapperStyle={{ bottom: 84 }}
+          wrapperStyle={{ bottom: 84 + bannerHeight }}
           action={
             undoState?.undo
               ? {

@@ -27,6 +27,7 @@ import { subscribeFullscreenAd } from '../../services/fullscreenAdState';
 
 type BottomBannerAdProps = {
   visible?: boolean;
+  onInFlowHeightChange?: (height: number) => void;
 };
 
 const LOG = '[BANNER]';
@@ -195,7 +196,7 @@ function LevelPlayBannerSlot({
 }
 
 /** Bottom banner host (document flow, not overlay). Collapses when no ad. */
-export function BottomBannerAd({ visible = true }: BottomBannerAdProps) {
+export function BottomBannerAd({ visible = true, onInFlowHeightChange }: BottomBannerAdProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isWideLayout = windowWidth >= WIDE_LAYOUT_MIN_WIDTH;
@@ -203,6 +204,8 @@ export function BottomBannerAd({ visible = true }: BottomBannerAdProps) {
   const [adSize, setAdSize] = useState<LevelPlayAdSize | null>(null);
   const [adLoaded, setAdLoaded] = useState(false);
   const mountId = useRef(`lp-banner-${Date.now()}`).current;
+  const onInFlowHeightChangeRef = useRef(onInFlowHeightChange);
+  onInFlowHeightChangeRef.current = onInFlowHeightChange;
 
   const isRenderableEnv =
     Platform.OS !== 'web' && Constants.appOwnership !== 'expo';
@@ -274,6 +277,16 @@ export function BottomBannerAd({ visible = true }: BottomBannerAdProps) {
   const inFlow = shouldMountAd && adLoaded;
   const slotHeight = inFlow ? reservedHeight + insets.bottom : 0;
   const hostWidth = adSize?.width ?? 320;
+
+  useEffect(() => {
+    onInFlowHeightChangeRef.current?.(isRenderableEnv && inFlow ? reservedHeight : 0);
+  }, [inFlow, isRenderableEnv, reservedHeight]);
+
+  useEffect(() => {
+    return () => {
+      onInFlowHeightChangeRef.current?.(0);
+    };
+  }, []);
 
   if (!isRenderableEnv) {
     return null;

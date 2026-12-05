@@ -19,7 +19,7 @@ import { ShoppingItem, ItemCategory } from '../../src/models';
 import { BackArrowIcon, EmptyState, ItemImagePreviewModal, ItemThumbnail, SalinoGradientBackground } from '../../src/components';
 import { Typography, useThemeColors } from '../../src/theme';
 import { auth } from '../../src/remote/firebase';
-import { MrecAd } from '../../src/components/ads';
+import { MrecAd, useMainBottomInset } from '../../src/components/ads';
 import { OfflineBanner } from '../../src/components/OfflineBanner';
 import { LEVELPLAY_PLACEMENTS } from '../../src/config/levelPlay';
 import { subscribeLevelPlayReady } from '../../src/services/initLevelPlay';
@@ -34,7 +34,7 @@ type Filter = 'ALL' | 'URGENT' | 'MINE' | 'PHARMACY' | 'NOT_FOUND';
 export default function SupermarketModeScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const mainBottomInset = useMainBottomInset();
   const activeHouseholdId = useHouseholdStore((s) => s.activeHouseholdId);
   useLeaveIfReadOnly();
   // The phone is in a hand or a cart while shopping: never let the screen sleep.
@@ -247,7 +247,7 @@ export default function SupermarketModeScreen() {
         <ScrollView
           contentContainerStyle={{
             paddingHorizontal: 12,
-            paddingBottom: insets.bottom + 96,
+            paddingBottom: mainBottomInset + 96,
           }}
         >
           {grouped.length === 0 && sessionBought.length === 0 ? (
@@ -332,7 +332,7 @@ export default function SupermarketModeScreen() {
           setSnackUndo(null);
         }}
         duration={4000}
-        style={{ marginBottom: insets.bottom + 80 }}
+        style={{ marginBottom: mainBottomInset + 80 }}
         action={
           snackUndo
             ? {
@@ -832,14 +832,14 @@ function BottomBar({
 }) {
   const { t } = useTranslation();
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
+  const mainBottomInset = useMainBottomInset();
   return (
     <View
       style={[
         styles.bottomBar,
         {
           backgroundColor: colors.surface,
-          paddingBottom: insets.bottom + 10,
+          paddingBottom: mainBottomInset + 10,
           // Soft upward shadow — matches Android SupermarketBottomBar Surface
           // (shadowElevation = 12dp with default Material ambient/spot).
           boxShadow: '0px -2px 8px rgba(0,0,0,0.08)',
