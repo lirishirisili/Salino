@@ -6,7 +6,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Text, ProgressBar, Snackbar } from 'react-native-paper';
+import { Text, ProgressBar, Portal } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -16,10 +16,17 @@ import * as Haptics from 'expo-haptics';
 import { useShoppingStore, useHouseholdStore } from '../../src/hooks';
 import { useLeaveIfReadOnly } from '../../src/hooks/useHouseholdExpiry';
 import { ShoppingItem, ItemCategory } from '../../src/models';
-import { BackArrowIcon, EmptyState, ItemImagePreviewModal, ItemThumbnail, SalinoGradientBackground } from '../../src/components';
+import {
+  BackArrowIcon,
+  EmptyState,
+  ItemImagePreviewModal,
+  ItemThumbnail,
+  SalinoGradientBackground,
+  SalinoToastBubble,
+} from '../../src/components';
 import { Typography, useThemeColors } from '../../src/theme';
 import { auth } from '../../src/remote/firebase';
-import { MrecAd, useMainBottomInset } from '../../src/components/ads';
+import { MrecAd, useMainBannerHeight, useMainBottomInset } from '../../src/components/ads';
 import { OfflineBanner } from '../../src/components/OfflineBanner';
 import { LEVELPLAY_PLACEMENTS } from '../../src/config/levelPlay';
 import { subscribeLevelPlayReady } from '../../src/services/initLevelPlay';
@@ -35,6 +42,7 @@ export default function SupermarketModeScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const mainBottomInset = useMainBottomInset();
+  const bannerHeight = useMainBannerHeight();
   const activeHouseholdId = useHouseholdStore((s) => s.activeHouseholdId);
   useLeaveIfReadOnly();
   // The phone is in a hand or a cart while shopping: never let the screen sleep.
@@ -45,7 +53,8 @@ export default function SupermarketModeScreen() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [notFoundIds, setNotFoundIds] = useState<Record<string, true>>({});
   const [snackMsg, setSnackMsg] = useState('');
-  // Undo for the latest check-off / "not found" shown in the snackbar.
+  const [snackKey, setSnackKey] = useState(0);
+  // Undo for the latest check-off / "not found" shown in the toast bubble.
   const [snackUndo, setSnackUndo] = useState<(() => void) | null>(null);
   const [boughtExpanded, setBoughtExpanded] = useState(true);
   const [previewImageItem, setPreviewImageItem] = useState<ShoppingItem | null>(null);
@@ -132,6 +141,7 @@ export default function SupermarketModeScreen() {
   }, [filteredActive]);
 
   const showSnack = (message: string, undo: (() => void) | null) => {
+    setSnackKey((k) => k + 1);
     setSnackMsg(message);
     // Function state must be wrapped, or React would call it as an updater.
     setSnackUndo(() => undo);
@@ -323,32 +333,38 @@ export default function SupermarketModeScreen() {
         </ScrollView>
       )}
 
-      <BottomBar onAddItem={() => router.push('/(main)/add-item')} onFinish={handleFinish} />
+      <BottomBar
+        onAddItem={() =>
+          router.push({ pathname: '/(main)/add-item', params: { source: 'supermarket' } })
+        }
+        onFinish={handleFinish}
+      />
 
-      <Snackbar
-        visible={!!snackMsg}
-        onDismiss={() => {
-          setSnackMsg('');
-          setSnackUndo(null);
-        }}
-        duration={4000}
-        style={{ marginBottom: mainBottomInset + 80 }}
-        action={
-          snackUndo
-            ? {
-                label: t('supermarket_mode_undo'),
-                onPress: () => {
+      <Portal>
+        <SalinoToastBubble
+          visible={!!snackMsg}
+          entryKey={snackKey}
+          message={snackMsg}
+          variant="bought"
+          bottomOffset={80 + bannerHeight}
+          duration={4000}
+          onDismiss={() => {
+            setSnackMsg('');
+            setSnackUndo(null);
+          }}
+          actionLabel={snackUndo ? t('supermarket_mode_undo') : undefined}
+          onAction={
+            snackUndo
+              ? () => {
                   const undo = snackUndo;
                   setSnackMsg('');
                   setSnackUndo(null);
                   undo();
-                },
-              }
-            : undefined
-        }
-      >
-        {snackMsg}
-      </Snackbar>
+                }
+              : undefined
+          }
+        />
+      </Portal>
 
       <ItemImagePreviewModal
         item={previewImageItem}

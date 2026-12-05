@@ -173,6 +173,7 @@
   "undo_marked_bought": "\"{{name}}\" marked as bought",
   "undo_deleted": "\"{{name}}\" deleted",
   "undo_added": "\"{{name}}\" added to the list",
+  "undo_quantity_updated": "\"{{name}}\" updated (qty: {{quantity}})",
   "quick_add_already_on_list": "\"{{name}}\" is already on the list",
   "quick_add_bulk_added": "{{count}} items added",
   "quick_add_paste_list": "Paste a list",
@@ -566,5 +567,9 @@
   "tour.steps.priceCompare.title": "Supermarket price comparison",
   "tour.steps.priceCompare.body": "Tap here to compare your full list across nearby stores — including deals, loyalty clubs, and two-store splits.",
   "tour.steps.recurring.title": "Recurring staples & reminders",
-  "tour.steps.recurring.body": "Haserli learns items you buy regularly (weekly, biweekly…). Edit intervals, pause repeats, or turn on reminders here."
+  "tour.steps.recurring.body": "Haserli learns items you buy regularly (weekly, biweekly…). Edit intervals, pause repeats, or turn on reminders here.",
+  "autocomplete_custom_add": "Add \"{{name}}\"",
+  "autocomplete_custom_hint": "Use your own words · saved for future autocomplete",
+  "onboarding_free_text_title": "Write anything in your own words ✨",
+  "onboarding_free_text_body": "You don't have to pick from suggestions — type any item the way you call it at home, and we'll autocomplete it next time."
 }

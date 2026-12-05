@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Keyboard,
   Pressable,
   StyleSheet,
   View,
@@ -13,6 +14,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { Layout, Typography, useThemeColors } from '../../theme';
 import type { AutocompleteSuggestion } from '../../services/householdHistoryIndex';
+import { normalizeItemName } from '../../utils/textUtils';
 import { ItemThumbnail } from '../media/ItemThumbnail';
 
 interface Props {
@@ -35,6 +37,8 @@ interface Props {
   autoFocus?: boolean;
   /** Changing this number re-focuses the field (e.g. after "add another"). */
   focusKey?: number;
+  /** Changing this number blurs the field and dismisses the keyboard (e.g. after quick-add). */
+  blurKey?: number;
 }
 
 export function ItemNameAutocompleteField({
@@ -55,6 +59,7 @@ export function ItemNameAutocompleteField({
   activeOutlineColor,
   autoFocus = false,
   focusKey,
+  blurKey,
 }: Props) {
   const colors = useThemeColors();
   const { t } = useTranslation();
@@ -64,9 +69,38 @@ export function ItemNameAutocompleteField({
     if (focusKey === undefined || focusKey === 0) return;
     inputRef.current?.focus();
   }, [focusKey]);
+
+  const [isFocused, setIsFocused] = useState(false);
   const isFocusedRef = useRef(false);
   const selectingSuggestionRef = useRef(false);
-  const expanded = isAutocompleteVisible && suggestions.length > 0;
+
+  useEffect(() => {
+    if (blurKey === undefined || blurKey === 0) return;
+    isFocusedRef.current = false;
+    setIsFocused(false);
+    inputRef.current?.blur();
+    Keyboard.dismiss();
+  }, [blurKey]);
+
+  const trimmedValue = value.trim();
+  const normalizedValue = normalizeItemName(trimmedValue);
+  const hasExactMatch = useMemo(() => {
+    if (!trimmedValue) return false;
+    const lower = trimmedValue.toLowerCase();
+    return suggestions.some(
+      (s) =>
+        normalizeItemName(s.displayName) === normalizedValue ||
+        s.displayName.trim().toLowerCase() === lower,
+    );
+  }, [normalizedValue, suggestions, trimmedValue]);
+
+  const showCustomRow =
+    isFocused &&
+    trimmedValue.length >= 1 &&
+    !hasExactMatch &&
+    Boolean(onSubmitEditing);
+
+  const expanded = (isAutocompleteVisible && suggestions.length > 0) || showCustomRow;
 
   const wrapperBorderColor = expanded
     ? colors.primary
@@ -77,18 +111,19 @@ export function ItemNameAutocompleteField({
     : undefined;
 
   const household = useMemo(
-    () => suggestions.filter((s) => s.source === 'HOUSEHOLD_HISTORY'),
-    [suggestions],
+    () => (isAutocompleteVisible ? suggestions.filter((s) => s.source === 'HOUSEHOLD_HISTORY') : []),
+    [isAutocompleteVisible, suggestions],
   );
   const catalog = useMemo(
-    () => suggestions.filter((s) => s.source === 'CATEGORY_CATALOG'),
-    [suggestions],
+    () => (isAutocompleteVisible ? suggestions.filter((s) => s.source === 'CATEGORY_CATALOG') : []),
+    [isAutocompleteVisible, suggestions],
   );
 
   type ListItem =
     | { type: 'header'; title: string; icon: string; key: string }
     | { type: 'suggestion'; data: AutocompleteSuggestion; key: string }
-    | { type: 'divider'; key: string };
+    | { type: 'divider'; key: string }
+    | { type: 'custom'; text: string; key: string };
 
   const listData = useMemo<ListItem[]>(() => {
     const items: ListItem[] = [];
@@ -117,11 +152,19 @@ export function ItemNameAutocompleteField({
         items.push({ type: 'suggestion', data: s, key: `c:${s.displayName}` }),
       );
     }
+    if (showCustomRow) {
+      if (household.length > 0 || catalog.length > 0) {
+        items.push({ type: 'divider', key: 'divider_custom' });
+      }
+      items.push({ type: 'custom', text: trimmedValue, key: 'custom_add' });
+    }
     return items;
-  }, [household, catalog, t]);
+  }, [household, catalog, showCustomRow, trimmedValue, t]);
 
   const handleFocus = useCallback(() => {
+    selectingSuggestionRef.current = false;
     isFocusedRef.current = true;
+    setIsFocused(true);
     onFocusChange?.(true);
   }, [onFocusChange]);
 
@@ -133,6 +176,7 @@ export function ItemNameAutocompleteField({
       return;
     }
     isFocusedRef.current = false;
+    setIsFocused(false);
     onFocusChange?.(false);
   }, [onFocusChange]);
 
@@ -140,10 +184,24 @@ export function ItemNameAutocompleteField({
     (suggestion: AutocompleteSuggestion) => {
       selectingSuggestionRef.current = true;
       isFocusedRef.current = false;
+      setIsFocused(false);
       onSuggestionSelected(suggestion);
+      setTimeout(() => {
+        selectingSuggestionRef.current = false;
+      }, 0);
     },
     [onSuggestionSelected],
   );
+
+  const handleCustomAddPress = useCallback(() => {
+    selectingSuggestionRef.current = true;
+    isFocusedRef.current = false;
+    setIsFocused(false);
+    onSubmitEditing?.();
+    setTimeout(() => {
+      selectingSuggestionRef.current = false;
+    }, 0);
+  }, [onSubmitEditing]);
 
   const renderItem = useCallback(
     ({ item }: { item: ListItem }) => {
@@ -174,6 +232,44 @@ export function ItemNameAutocompleteField({
               { backgroundColor: `${colors.outlineVariant}99` },
             ]}
           />
+        );
+      }
+      if (item.type === 'custom') {
+        return (
+          <Pressable
+            onPress={handleCustomAddPress}
+            accessibilityRole="button"
+            accessibilityLabel={t('autocomplete_custom_add', { name: item.text })}
+            style={({ pressed }) => [
+              styles.customRow,
+              { backgroundColor: `${colors.primary}12` },
+              pressed && { backgroundColor: `${colors.primary}20` },
+            ]}
+          >
+            <View style={[styles.customBadge, { backgroundColor: `${colors.primary}24` }]}>
+              <MaterialCommunityIcons name="plus" size={17} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  Typography.bodyMedium,
+                  { color: colors.primary, fontWeight: '700', writingDirection: 'auto' } as any,
+                ]}
+                numberOfLines={1}
+              >
+                {t('autocomplete_custom_add', { name: item.text })}
+              </Text>
+              <Text
+                style={[
+                  Typography.bodySmall,
+                  { color: colors.onSurfaceVariant, writingDirection: 'auto' } as any,
+                ]}
+                numberOfLines={2}
+              >
+                {t('autocomplete_custom_hint')}
+              </Text>
+            </View>
+          </Pressable>
         );
       }
       const suggestion = item.data;
@@ -211,7 +307,7 @@ export function ItemNameAutocompleteField({
         </Pressable>
       );
     },
-    [colors, handleSuggestionPress, t],
+    [colors, handleCustomAddPress, handleSuggestionPress, t],
   );
 
   const wrapperRadius = expanded
@@ -323,6 +419,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
+  },
+  customRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  customBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   divider: {
     height: 1,

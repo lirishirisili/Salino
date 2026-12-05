@@ -17,3 +17,9 @@ export { BackArrowIcon } from './BackArrowIcon';
 export { LoadingIndicator, LoadingScreen } from './LoadingScreen';
 export { CategoryFilterRow } from './FilterChipRow';
 export { ItemNameAutocompleteField } from './ItemNameAutocompleteField';
+export {
+  SalinoToastBubble,
+  type ToastBubbleVariant,
+  type SalinoToastBubbleProps,
+} from './ToastBubble';
+export { FreeTextTipBubble, type FreeTextTipBubbleProps } from './FreeTextTipBubble';

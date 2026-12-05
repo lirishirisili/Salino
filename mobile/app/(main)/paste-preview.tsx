@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -167,10 +168,13 @@ export default function PastePreviewScreen() {
 
   const handleAdd = async () => {
     if (included.length === 0 || adding) return;
+    Keyboard.dismiss();
     setAdding(true);
     try {
       const result = await addParsed(included);
-      showUndo(t('quick_add_bulk_added', { count: included.length }), result.undo);
+      showUndo(t('quick_add_bulk_added', { count: included.length }), result.undo, {
+        variant: 'added',
+      });
       // A list just landed: a natural pause for an interstitial (caps permitting).
       void maybeShowInterstitial(LEVELPLAY_PLACEMENTS.pasteDoneInterstitial, close);
     } catch {

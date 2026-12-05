@@ -168,6 +168,7 @@
   "undo_marked_bought": "«{{name}}» отмечен как купленный",
   "undo_deleted": "«{{name}}» удалён",
   "undo_added": "«{{name}}» добавлен в список",
+  "undo_quantity_updated": "«{{name}}» обновлён (кол-во: {{quantity}})",
   "quick_add_already_on_list": "«{{name}}» уже в списке",
   "quick_add_bulk_added": "Добавлено товаров: {{count}}",
   "quick_add_paste_list": "Вставить список",
@@ -509,5 +510,9 @@
   "tour.preview.suggestion.tomatoes": "Помидоры",
   "tour.preview.item.milk": "Молоко",
   "tour.preview.item.bread": "Хлеб",
-  "tour.preview.item.dish_soap": "Средство для посуды"
+  "tour.preview.item.dish_soap": "Средство для посуды",
+  "autocomplete_custom_add": "Добавить «{{name}}»",
+  "autocomplete_custom_hint": "Своими словами · сохранится для автодополнения",
+  "onboarding_free_text_title": "Пишите что угодно своими словами ✨",
+  "onboarding_free_text_body": "Не обязательно выбирать из подсказок — напишите любой товар так, как называете его дома, и в следующий раз мы подскажем его автоматически."
 }

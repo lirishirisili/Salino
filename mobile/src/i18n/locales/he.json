@@ -173,6 +173,7 @@
   "undo_marked_bought": "\"{{name}}\" סומן כנקנה",
   "undo_deleted": "\"{{name}}\" נמחק",
   "undo_added": "\"{{name}}\" נוסף לרשימה",
+  "undo_quantity_updated": "\"{{name}}\" עודכן (כמות: {{quantity}})",
   "quick_add_already_on_list": "\"{{name}}\" כבר ברשימה",
   "quick_add_bulk_added": "נוספו {{count}} פריטים",
   "quick_add_paste_list": "הדבקת רשימה",
@@ -566,5 +567,9 @@
   "tour.steps.priceCompare.title": "השוואת מחירי סופרים",
   "tour.steps.priceCompare.body": "לחצו כאן כדי לבדוק איפה הסל שלכם הכי זול לידכם או בעיר שתבחרו — כולל מבצעים, כרטיסי מועדון ואפשרות לחלוקה בין שני סופרים.",
   "tour.steps.recurring.title": "מוצרים קבועים ותזכורות",
-  "tour.steps.recurring.body": "האפליקציה לומדת מה חוזר לרשימה (כל 7 ימים, כל שבועיים…). כאן אפשר לערוך מרווחים, להפסיק מחזוריות ולהפעיל תזכורות."
+  "tour.steps.recurring.body": "האפליקציה לומדת מה חוזר לרשימה (כל 7 ימים, כל שבועיים…). כאן אפשר לערוך מרווחים, להפסיק מחזוריות ולהפעיל תזכורות.",
+  "autocomplete_custom_add": "להוסיף \"{{name}}\"",
+  "autocomplete_custom_hint": "אפשר לכתוב במילים שלכם · יישמר להשלמות הבאות",
+  "onboarding_free_text_title": "אפשר לכתוב כל דבר במילים שלכם ✨",
+  "onboarding_free_text_body": "לא חייבים לבחור מההצעות — כתבו כל פריט איך שקוראים לו בבית, ובפעמים הבאות נשלים לכם אותו אוטומטית."
 }

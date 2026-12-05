@@ -12,13 +12,14 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Button, Dialog, Portal, Snackbar, Text } from 'react-native-paper';
+import { Button, Dialog, Portal, Text } from 'react-native-paper';
 import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
 import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useShoppingStore, useHouseholdStore } from '../../src/hooks';
 import { useTourAnchor, useTourScroller, useTourStore, type TourAnchor } from '../../src/features/tour';
 import {
@@ -28,12 +29,14 @@ import {
 import {
   BrandLogo,
   EmptyState,
+  FreeTextTipBubble,
   HeroSuggestionsCard,
   LoadingIndicator,
   SalinoGradientBackground,
   SalinoPrimaryButton,
   SalinoSectionTitle,
   SalinoSurfaceCard,
+  SalinoToastBubble,
   SalinoWebAppBarTitle,
   ShoppingItemsGroupCard,
   CategoryFilterRow,
@@ -64,6 +67,10 @@ import {
 import { isTemporary } from '../../src/utils/householdExpiry';
 import { OfflineBanner } from '../../src/components/OfflineBanner';
 import { useUndoBarStore } from '../../src/hooks/useUndoBarStore';
+import {
+  selectShouldShowFreeTextTip,
+  useFreeTextOnboardingTip,
+} from '../../src/hooks/useFreeTextOnboardingTip';
 import { useAddParsedItems } from '../../src/hooks/useAddParsedItems';
 import { usePastePreviewStore } from '../../src/hooks/usePastePreviewStore';
 import { usePhotoList } from '../../src/hooks/usePhotoList';
@@ -116,12 +123,31 @@ export default function ShoppingListScreen() {
   const [quickAddCategory, setQuickAddCategory] = useState<ItemCategory | null>(null);
   const [isQuickAdding, setIsQuickAdding] = useState(false);
   const [quickAddError, setQuickAddError] = useState<'empty_name' | 'generic' | null>(null);
+  const [quickAddBlurKey, setQuickAddBlurKey] = useState(0);
+  const [isQuickAddFocused, setIsQuickAddFocused] = useState(false);
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => setIsScreenFocused(false);
+    }, []),
+  );
+  const dismissQuickAddKeyboard = useCallback(() => {
+    setIsQuickAddFocused(false);
+    setIsQuickAddAutocompleteVisible(false);
+    Keyboard.dismiss();
+    setQuickAddBlurKey((k) => k + 1);
+  }, []);
   // One undo bar for check-off / delete / add: the latest action replaces the previous.
   // Global so the paste preview can add items, come back here and still offer Undo.
   const undoState = useUndoBarStore((s) => s.entry);
   /** Shows the bottom bar; pass `null` for a plain notice without an Undo action. */
   const showUndo = useUndoBarStore((s) => s.show);
   const clearUndo = useUndoBarStore((s) => s.clear);
+  const hydrateFreeTextTip = useFreeTextOnboardingTip((s) => s.hydrate);
+  const shouldShowFreeTextTip = useFreeTextOnboardingTip(selectShouldShowFreeTextTip);
+  const dismissFreeTextTip = useFreeTextOnboardingTip((s) => s.dismiss);
+  const recordManualItemAdded = useFreeTextOnboardingTip((s) => s.recordManualItemAdded);
   const addParsed = useAddParsedItems();
   const openPastePreview = usePastePreviewStore((s) => s.open);
   const [quickAddDuplicateDialog, setQuickAddDuplicateDialog] = useState<{
@@ -180,12 +206,13 @@ export default function ShoppingListScreen() {
 
   useEffect(() => {
     warmUpCatalog();
+    void hydrateFreeTextTip();
     return () => {
       if (quickAddAutocompleteTimerRef.current) {
         clearTimeout(quickAddAutocompleteTimerRef.current);
       }
     };
-  }, []);
+  }, [hydrateFreeTextTip]);
 
   // One-shot cold-start marker: the first time the list has any items to show.
   useEffect(() => {
@@ -255,10 +282,12 @@ export default function ShoppingListScreen() {
       },
     ) => {
       if (!activeHouseholdId || isQuickAdding) return;
+      const householdId = activeHouseholdId;
+      dismissQuickAddKeyboard();
       setIsQuickAdding(true);
       setQuickAddError(null);
       try {
-        await addItem(activeHouseholdId, {
+        const added = await addItem(householdId, {
           name: itemName,
           quantity,
           unit,
@@ -279,36 +308,69 @@ export default function ShoppingListScreen() {
         setQuickAddQuantity(1);
         setQuickAddUnit(null);
         setQuickAddCategory(null);
+        recordManualItemAdded();
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+          () => undefined,
+        );
+        showUndo(
+          t('undo_added', { name: added.name }),
+          () => deleteItem(householdId, added.id, added.name),
+          { variant: 'added' },
+        );
       } catch {
         setQuickAddError('generic');
       } finally {
         setIsQuickAdding(false);
       }
     },
-    [activeHouseholdId, addItem, isQuickAdding],
+    [
+      activeHouseholdId,
+      addItem,
+      deleteItem,
+      dismissQuickAddKeyboard,
+      isQuickAdding,
+      recordManualItemAdded,
+      showUndo,
+      t,
+    ],
   );
 
   const mergeQuickAddWithExisting = useCallback(
     async (existing: ShoppingItem, addQuantity: number) => {
       if (!activeHouseholdId || isQuickAdding) return;
+      const householdId = activeHouseholdId;
+      dismissQuickAddKeyboard();
       setIsQuickAdding(true);
       setQuickAddError(null);
+      const prevSnapshot: ShoppingItem = { ...existing };
+      const nextQuantity = existing.quantity + addQuantity;
       try {
-        await updateItem(activeHouseholdId, {
+        await updateItem(householdId, {
           ...existing,
-          quantity: existing.quantity + addQuantity,
+          quantity: nextQuantity,
         });
         setQuickAddName('');
         setQuickAddQuantity(1);
         setQuickAddUnit(null);
         setQuickAddCategory(null);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+          () => undefined,
+        );
+        showUndo(
+          t('undo_quantity_updated', {
+            name: existing.name,
+            quantity: formatQuantityForDisplay(nextQuantity),
+          }),
+          () => updateItem(householdId, prevSnapshot),
+          { variant: 'added' },
+        );
       } catch {
         setQuickAddError('generic');
       } finally {
         setIsQuickAdding(false);
       }
     },
-    [activeHouseholdId, isQuickAdding, updateItem],
+    [activeHouseholdId, dismissQuickAddKeyboard, isQuickAdding, showUndo, t, updateItem],
   );
 
   const handleQuickAddSuggestionSelected = useCallback(
@@ -331,7 +393,7 @@ export default function ShoppingListScreen() {
 
       const dup = findDuplicate(itemName, activeItems);
       if (dup && dup.reason === DuplicateReason.EXACT_DUPLICATE) {
-        Keyboard.dismiss();
+        dismissQuickAddKeyboard();
         setQuickAddDuplicateDialog({
           duplicateMatch: dup,
           addQuantity: itemQuantity,
@@ -357,7 +419,7 @@ export default function ShoppingListScreen() {
         priceLabel: suggestion.priceLabel ?? null,
       });
     },
-    [activeHouseholdId, activeItems, isQuickAdding, performQuickAdd],
+    [activeHouseholdId, activeItems, dismissQuickAddKeyboard, isQuickAdding, performQuickAdd],
   );
 
   /**
@@ -368,6 +430,7 @@ export default function ShoppingListScreen() {
   const addParsedItems = useCallback(
     async (parsed: ParsedQuickAddItem[]) => {
       if (!activeHouseholdId || isQuickAdding || parsed.length === 0) return;
+      dismissQuickAddKeyboard();
       setIsQuickAdding(true);
       setQuickAddError(null);
       try {
@@ -381,14 +444,28 @@ export default function ShoppingListScreen() {
         setQuickAddQuantity(1);
         setQuickAddUnit(null);
         setQuickAddCategory(null);
-        showUndo(t('quick_add_bulk_added', { count: parsed.length }), result.undo);
+        recordManualItemAdded();
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+          () => undefined,
+        );
+        showUndo(t('quick_add_bulk_added', { count: parsed.length }), result.undo, {
+          variant: 'added',
+        });
       } catch {
         setQuickAddError('generic');
       } finally {
         setIsQuickAdding(false);
       }
     },
-    [activeHouseholdId, addParsed, isQuickAdding, showUndo, t],
+    [
+      activeHouseholdId,
+      addParsed,
+      dismissQuickAddKeyboard,
+      isQuickAdding,
+      recordManualItemAdded,
+      showUndo,
+      t,
+    ],
   );
 
   const handleQuickAdd = useCallback(() => {
@@ -422,7 +499,7 @@ export default function ShoppingListScreen() {
 
     const dup = findDuplicate(name, activeItems);
     if (dup && dup.reason === DuplicateReason.EXACT_DUPLICATE) {
-      Keyboard.dismiss();
+      dismissQuickAddKeyboard();
       setQuickAddDuplicateDialog({
         duplicateMatch: dup,
         addQuantity: quantity,
@@ -439,6 +516,7 @@ export default function ShoppingListScreen() {
     activeHouseholdId,
     activeItems,
     addParsedItems,
+    dismissQuickAddKeyboard,
     isQuickAdding,
     performQuickAdd,
     quickAddCategory,
@@ -495,8 +573,10 @@ export default function ShoppingListScreen() {
       const householdId = activeHouseholdId;
       markAsBought(householdId, item.id)
         .then(() =>
-          showUndo(t('undo_marked_bought', { name: item.name }), () =>
-            markAsActive(householdId, item.id)
+          showUndo(
+            t('undo_marked_bought', { name: item.name }),
+            () => markAsActive(householdId, item.id),
+            { variant: 'bought' },
           )
         )
         .catch(() => {
@@ -521,25 +601,28 @@ export default function ShoppingListScreen() {
       const householdId = activeHouseholdId;
       deleteItem(householdId, item.id, item.name)
         .then(() =>
-          showUndo(t('undo_deleted', { name: item.name }), () =>
-            addItem(householdId, {
-              name: item.name,
-              quantity: item.quantity,
-              unit: item.unit,
-              category: item.category,
-              note: item.note ?? '',
-              isUrgent: item.isUrgent ?? false,
-              isFavorite: item.isFavorite ?? false,
-              boughtBy: null,
-              boughtByName: null,
-              barcode: item.barcode ?? null,
-              imageUrl: item.imageUrl ?? null,
-              imageStoragePath: item.imageStoragePath ?? null,
-              localImageUri: item.localImageUri ?? null,
-              priceCode: item.priceCode ?? null,
-              priceCodeFor: item.priceCodeFor ?? null,
-              priceLabel: item.priceLabel ?? null,
-            })
+          showUndo(
+            t('undo_deleted', { name: item.name }),
+            () =>
+              addItem(householdId, {
+                name: item.name,
+                quantity: item.quantity,
+                unit: item.unit,
+                category: item.category,
+                note: item.note ?? '',
+                isUrgent: item.isUrgent ?? false,
+                isFavorite: item.isFavorite ?? false,
+                boughtBy: null,
+                boughtByName: null,
+                barcode: item.barcode ?? null,
+                imageUrl: item.imageUrl ?? null,
+                imageStoragePath: item.imageStoragePath ?? null,
+                localImageUri: item.localImageUri ?? null,
+                priceCode: item.priceCode ?? null,
+                priceCodeFor: item.priceCodeFor ?? null,
+                priceLabel: item.priceLabel ?? null,
+              }),
+            { variant: 'deleted' },
           )
         )
         .catch(() => {
@@ -557,9 +640,12 @@ export default function ShoppingListScreen() {
     (s: SuggestionItem) => {
       if (!activeHouseholdId) return;
       const householdId = activeHouseholdId;
+      dismissQuickAddKeyboard();
       const dup = findDuplicate(s.name, activeItems);
       if (dup && dup.reason === DuplicateReason.EXACT_DUPLICATE) {
-        showUndo(t('quick_add_already_on_list', { name: dup.item.name }), null);
+        showUndo(t('quick_add_already_on_list', { name: dup.item.name }), null, {
+          variant: 'info',
+        });
         return;
       }
       addItem(householdId, {
@@ -579,14 +665,19 @@ export default function ShoppingListScreen() {
         priceCodeFor: s.priceCodeFor ?? null,
         priceLabel: s.priceLabel ?? null,
       })
-        .then((added) =>
-          showUndo(t('undo_added', { name: added.name }), () =>
-            deleteItem(householdId, added.id, added.name)
-          )
-        )
+        .then((added) => {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+            () => undefined,
+          );
+          showUndo(
+            t('undo_added', { name: added.name }),
+            () => deleteItem(householdId, added.id, added.name),
+            { variant: 'added' },
+          );
+        })
         .catch(() => Alert.alert('', t('error_generic')));
     },
-    [activeHouseholdId, activeItems, addItem, deleteItem, showUndo, t]
+    [activeHouseholdId, activeItems, addItem, deleteItem, dismissQuickAddKeyboard, showUndo, t]
   );
 
   const hasAnyItems = activeItems.length > 0 || sortedBoughtItems.length > 0;
@@ -653,11 +744,17 @@ export default function ShoppingListScreen() {
         isAutocompleteVisible={isQuickAddAutocompleteVisible}
         onSuggestionSelected={handleQuickAddSuggestionSelected}
         onFocusChange={(focused) => {
+          setIsQuickAddFocused(focused);
           if (focused) refreshQuickAddAutocomplete(quickAddName);
           else setIsQuickAddAutocompleteVisible(false);
         }}
+        freeTextTipVisible={
+          shouldShowFreeTextTip && !tourActive && isQuickAddFocused && !quickAddName.trim()
+        }
+        onDismissFreeTextTip={dismissFreeTextTip}
         onAdd={() => void handleQuickAdd()}
         isAdding={isQuickAdding}
+        blurKey={quickAddBlurKey}
         error={quickAddError}
         placeholder={t('quick_add_placeholder')}
         addLabel={t('item_add')}
@@ -983,28 +1080,24 @@ export default function ShoppingListScreen() {
             </>
           )}
         </Dialog>
-        <Snackbar
-          key={undoState?.key}
-          visible={undoState != null}
+        <SalinoToastBubble
+          visible={isScreenFocused && undoState != null}
+          entryKey={undoState?.key}
+          message={undoState?.message ?? ''}
+          variant={undoState?.variant ?? 'added'}
+          bottomOffset={84 + bannerHeight}
           onDismiss={clearUndo}
-          duration={5000}
-          // Sit above the FAB row so it never covers "add" / "supermarket".
-          wrapperStyle={{ bottom: 84 + bannerHeight }}
-          action={
+          actionLabel={undoState?.undo ? t('supermarket_mode_undo') : undefined}
+          onAction={
             undoState?.undo
-              ? {
-                  label: t('supermarket_mode_undo'),
-                  onPress: () => {
-                    const undo = undoState.undo;
-                    clearUndo();
-                    Promise.resolve(undo?.()).catch(() => Alert.alert('', t('error_generic')));
-                  },
+              ? () => {
+                  const undo = undoState.undo;
+                  clearUndo();
+                  Promise.resolve(undo?.()).catch(() => Alert.alert('', t('error_generic')));
                 }
               : undefined
           }
-        >
-          {undoState?.message ?? ''}
-        </Snackbar>
+        />
       </Portal>
 
       {Platform.OS !== 'web' && (
@@ -1083,8 +1176,11 @@ function QuickAddItemField({
   isAutocompleteVisible,
   onSuggestionSelected,
   onFocusChange,
+  freeTextTipVisible,
+  onDismissFreeTextTip,
   onAdd,
   isAdding,
+  blurKey,
   error,
   placeholder,
   addLabel,
@@ -1106,8 +1202,11 @@ function QuickAddItemField({
   isAutocompleteVisible: boolean;
   onSuggestionSelected: (suggestion: AutocompleteSuggestion) => void;
   onFocusChange: (focused: boolean) => void;
+  freeTextTipVisible: boolean;
+  onDismissFreeTextTip: () => void;
   onAdd: () => void;
   isAdding: boolean;
+  blurKey?: number;
   error: 'empty_name' | 'generic' | null;
   placeholder: string;
   addLabel: string;
@@ -1143,6 +1242,7 @@ function QuickAddItemField({
           onSubmitEditing={onAdd}
           suggestionsMaxHeight={260}
           onFocusChange={onFocusChange}
+          blurKey={blurKey}
           cornerRadius={28}
           outlineColor={colors.outlineVariant}
           activeOutlineColor={colors.outlineVariant}
@@ -1191,6 +1291,10 @@ function QuickAddItemField({
           <MaterialCommunityIcons name="plus" size={28} color={colors.primary} />
         </Pressable>
       </View>
+      <FreeTextTipBubble
+        visible={freeTextTipVisible}
+        onDismiss={onDismissFreeTextTip}
+      />
       {error && (
         <Text
           style={[

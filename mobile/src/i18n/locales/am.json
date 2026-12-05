@@ -168,6 +168,7 @@
   "undo_marked_bought": "\"{{name}}\" እንደተገዛ ተመዝግቧል",
   "undo_deleted": "\"{{name}}\" ተሰርዟል",
   "undo_added": "\"{{name}}\" ወደ ዝርዝሩ ተጨምሯል",
+  "undo_quantity_updated": "\"{{name}}\" ተዘምኗል (ብዛት: {{quantity}})",
   "quick_add_already_on_list": "\"{{name}}\" አስቀድሞ በዝርዝሩ ውስጥ አለ",
   "quick_add_bulk_added": "{{count}} ንጥሎች ተጨምረዋል",
   "quick_add_paste_list": "ዝርዝር ለጥፍ",
@@ -509,5 +510,9 @@
   "tour.preview.suggestion.tomatoes": "ቲማቲም",
   "tour.preview.item.milk": "ወተት",
   "tour.preview.item.bread": "ዳቦ",
-  "tour.preview.item.dish_soap": "የዕቃ ማጠቢያ ሳሙና"
+  "tour.preview.item.dish_soap": "የዕቃ ማጠቢያ ሳሙና",
+  "autocomplete_custom_add": "\"{{name}}\" አክል",
+  "autocomplete_custom_hint": "በራስዎ ቃላት ይጻፉ · ለቀጣይ ራስ-ሰር ማጠናቀቂያ ይቀመጣል",
+  "onboarding_free_text_title": "ማንኛውንም ነገር በራስዎ ቃላት ይጻፉ ✨",
+  "onboarding_free_text_body": "ከጥቆማዎች መምረጥ አያስፈልግም — ማንኛውንም ዕቃ በቤትዎ እንደሚጠሩት ይጻፉ፣ እና በሚቀጥለው ጊዜ በራስ-ሰር እናጠናቅቅልዎታለን።"
 }

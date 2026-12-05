@@ -15,7 +15,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { useShoppingStore, useHouseholdStore } from '../../src/hooks';
+import { useUndoBarStore } from '../../src/hooks/useUndoBarStore';
+import {
+  selectShouldShowFreeTextTip,
+  useFreeTextOnboardingTip,
+} from '../../src/hooks/useFreeTextOnboardingTip';
 import { useLeaveIfReadOnly } from '../../src/hooks/useHouseholdExpiry';
 import { useCategoryAutoDetection } from '../../src/hooks/useCategoryAutoDetection';
 import { useVoiceInput } from '../../src/hooks/useVoiceInput';
@@ -23,6 +29,7 @@ import { DuplicateReason, ItemCategory, ItemUnit, type DuplicateMatch, type Shop
 import { detectCategory, findDuplicate } from '../../src/services';
 import {
   BarcodeScannerModal,
+  FreeTextTipBubble,
   ItemImagePreviewModal,
   ItemMediaBar,
   ItemNameAutocompleteField,
@@ -72,6 +79,7 @@ export default function AddItemScreen() {
     prefillUnit?: string;
     prefillCategory?: string;
     prefillNote?: string;
+    source?: string;
   }>();
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
@@ -86,7 +94,13 @@ export default function AddItemScreen() {
 
   const activeHouseholdId = useHouseholdStore((s) => s.activeHouseholdId);
   useLeaveIfReadOnly();
-  const { addItem, updateItem, activeItems, boughtItems, recurringItems } = useShoppingStore();
+  const { addItem, updateItem, deleteItem, activeItems, boughtItems, recurringItems } =
+    useShoppingStore();
+  const showUndo = useUndoBarStore((s) => s.show);
+  const hydrateFreeTextTip = useFreeTextOnboardingTip((s) => s.hydrate);
+  const shouldShowFreeTextTip = useFreeTextOnboardingTip(selectShouldShowFreeTextTip);
+  const dismissFreeTextTip = useFreeTextOnboardingTip((s) => s.dismiss);
+  const recordManualItemAdded = useFreeTextOnboardingTip((s) => s.recordManualItemAdded);
 
   const [name, setName] = useState(params.prefillName || '');
   const [quantity, setQuantity] = useState(params.prefillQuantity || '1');
@@ -116,29 +130,42 @@ export default function AddItemScreen() {
   const [nameFocusKey, setNameFocusKey] = useState(0);
   const [lastAddedName, setLastAddedName] = useState<string | null>(null);
 
-  const finishSave = useCallback((savedName: string) => {
-    if (!addAnotherRef.current) {
-      router.back();
-      return;
-    }
-    addAnotherRef.current = false;
-    setName('');
-    setQuantity('1');
-    setUnit(null);
-    setCategory(ItemCategory.OTHER);
-    setNote('');
-    setIsUrgent(false);
-    setIsRecurring(false);
-    setAutoDetected(false);
-    setBarcode(null);
-    setImageUrl(null);
-    setImageStoragePath(null);
-    setLocalImageUri(null);
-    setPriceCode(null);
-    setPriceLabel(null);
-    setLastAddedName(savedName);
-    setNameFocusKey((k) => k + 1);
-  }, []);
+  const finishSave = useCallback(
+    (
+      savedName: string,
+      undoFeedback?: { message: string; undo: () => Promise<unknown> | void },
+    ) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => undefined,
+      );
+      if (!addAnotherRef.current) {
+        Keyboard.dismiss();
+        if (params.source !== 'supermarket' && undoFeedback) {
+          showUndo(undoFeedback.message, undoFeedback.undo, { variant: 'added' });
+        }
+        router.back();
+        return;
+      }
+      addAnotherRef.current = false;
+      setName('');
+      setQuantity('1');
+      setUnit(null);
+      setCategory(ItemCategory.OTHER);
+      setNote('');
+      setIsUrgent(false);
+      setIsRecurring(false);
+      setAutoDetected(false);
+      setBarcode(null);
+      setImageUrl(null);
+      setImageStoragePath(null);
+      setLocalImageUri(null);
+      setPriceCode(null);
+      setPriceLabel(null);
+      setLastAddedName(savedName);
+      setNameFocusKey((k) => k + 1);
+    },
+    [params.source, showUndo],
+  );
 
   const [duplicateDialog, setDuplicateDialog] = useState<
     null | { duplicateMatch: DuplicateMatch; addQuantity: number; overrides?: SaveOverrides }
@@ -179,7 +206,8 @@ export default function AddItemScreen() {
 
   useEffect(() => {
     warmUpCatalog();
-  }, []);
+    void hydrateFreeTextTip();
+  }, [hydrateFreeTextTip]);
 
   useEffect(() => {
     const sub = Keyboard.addListener('keyboardDidHide', () => {
@@ -239,10 +267,11 @@ export default function AddItemScreen() {
         ? (overrides?.priceCodeFor ?? normalizeItemName(itemName))
         : null;
 
+      const householdId = activeHouseholdId;
       setIsSaving(true);
       setError(null);
       try {
-        await addItem(activeHouseholdId, {
+        const added = await addItem(householdId, {
           name: itemName,
           quantity: itemQuantity,
           unit: itemUnit,
@@ -262,7 +291,7 @@ export default function AddItemScreen() {
         });
         if (isRecurring) {
           const { recurringRepository } = await import('../../src/repositories');
-          await recurringRepository.upsertRecurringItem(activeHouseholdId, {
+          await recurringRepository.upsertRecurringItem(householdId, {
             name: itemName,
             quantity: itemQuantity,
             unit: itemUnit,
@@ -274,7 +303,11 @@ export default function AddItemScreen() {
             imageStoragePath: itemImageStoragePath ?? null,
           });
         }
-        finishSave(itemName);
+        recordManualItemAdded();
+        finishSave(added.name, {
+          message: t('undo_added', { name: added.name }),
+          undo: () => deleteItem(householdId, added.id, added.name),
+        });
       } catch {
         addAnotherRef.current = false;
         setError('generic');
@@ -287,6 +320,7 @@ export default function AddItemScreen() {
       addItem,
       barcode,
       category,
+      deleteItem,
       finishSave,
       imageStoragePath,
       imageUrl,
@@ -300,6 +334,8 @@ export default function AddItemScreen() {
       priceCode,
       priceLabel,
       quantity,
+      recordManualItemAdded,
+      t,
       unit,
     ],
   );
@@ -307,6 +343,8 @@ export default function AddItemScreen() {
   const mergeWithExisting = useCallback(
     async (existing: ShoppingItem, addQuantity: number, overrides?: SaveOverrides) => {
       if (!activeHouseholdId || isSaving) return;
+      const householdId = activeHouseholdId;
+      const prevSnapshot: ShoppingItem = { ...existing };
       const mergedNote = existing.note.trim() ? existing.note : note.trim();
       const mergedQuantity = existing.quantity + addQuantity;
       const draftBarcode = overrides?.barcode !== undefined ? overrides.barcode : barcode;
@@ -321,7 +359,7 @@ export default function AddItemScreen() {
       setIsSaving(true);
       setError(null);
       try {
-        await updateItem(activeHouseholdId, {
+        await updateItem(householdId, {
           ...existing,
           quantity: mergedQuantity,
           note: mergedNote,
@@ -338,7 +376,7 @@ export default function AddItemScreen() {
         });
         if (isRecurring) {
           const { recurringRepository } = await import('../../src/repositories');
-          await recurringRepository.upsertRecurringItem(activeHouseholdId, {
+          await recurringRepository.upsertRecurringItem(householdId, {
             name: existing.name,
             quantity: mergedQuantity,
             unit: existing.unit,
@@ -350,7 +388,13 @@ export default function AddItemScreen() {
             imageStoragePath: existing.imageStoragePath ?? draftImageStoragePath ?? null,
           });
         }
-        finishSave(existing.name);
+        finishSave(existing.name, {
+          message: t('undo_quantity_updated', {
+            name: existing.name,
+            quantity: formatQuantityForDisplay(mergedQuantity),
+          }),
+          undo: () => updateItem(householdId, prevSnapshot),
+        });
       } catch {
         addAnotherRef.current = false;
         setError('generic');
@@ -371,6 +415,7 @@ export default function AddItemScreen() {
       note,
       priceCode,
       priceLabel,
+      t,
       updateItem,
     ],
   );
@@ -584,6 +629,10 @@ export default function AddItemScreen() {
                   />
                 </Pressable>
               </View>
+              <FreeTextTipBubble
+                visible={shouldShowFreeTextTip && !name.trim()}
+                onDismiss={dismissFreeTextTip}
+              />
               {errorText && error === 'empty_name' && (
                 <Text
                   style={[

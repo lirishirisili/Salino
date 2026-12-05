@@ -45,7 +45,9 @@ export function ForgottenItemsDialog({
       const result = await addParsed(
         chosen.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, category: i.category })),
       );
-      showUndo(t('quick_add_bulk_added', { count: chosen.length }), result.undo);
+      showUndo(t('quick_add_bulk_added', { count: chosen.length }), result.undo, {
+        variant: 'added',
+      });
       onDismiss();
     } catch {
       Alert.alert('', t('error_generic'));

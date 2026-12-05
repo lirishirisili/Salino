@@ -168,6 +168,7 @@
   "undo_marked_bought": "تم تحديد \"{{name}}\" كمشترى",
   "undo_deleted": "تم حذف \"{{name}}\"",
   "undo_added": "تمت إضافة \"{{name}}\" إلى القائمة",
+  "undo_quantity_updated": "تم تحديث \"{{name}}\" (الكمية: {{quantity}})",
   "quick_add_already_on_list": "\"{{name}}\" موجود بالفعل في القائمة",
   "quick_add_bulk_added": "تمت إضافة {{count}} عناصر",
   "quick_add_paste_list": "لصق قائمة",
@@ -509,5 +510,9 @@
   "tour.preview.suggestion.tomatoes": "طماطم",
   "tour.preview.item.milk": "حليب",
   "tour.preview.item.bread": "خبز",
-  "tour.preview.item.dish_soap": "سائل جلي"
+  "tour.preview.item.dish_soap": "سائل جلي",
+  "autocomplete_custom_add": "إضافة \"{{name}}\"",
+  "autocomplete_custom_hint": "اكتب بكلماتك الخاصة · سيُحفظ للإكمال التلقائي لاحقًا",
+  "onboarding_free_text_title": "اكتب أي شيء بكلماتك الخاصة ✨",
+  "onboarding_free_text_body": "لا يلزم الاختيار من الاقتراحات — اكتب أي منتج كما تسمّونه في البيت، وسنكمله لك تلقائيًا في المرات القادمة."
 }

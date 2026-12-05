@@ -168,6 +168,7 @@
   "undo_marked_bought": "\"{{name}}\" marcado como comprado",
   "undo_deleted": "\"{{name}}\" eliminado",
   "undo_added": "\"{{name}}\" añadido a la lista",
+  "undo_quantity_updated": "\"{{name}}\" actualizado (cant.: {{quantity}})",
   "quick_add_already_on_list": "\"{{name}}\" ya está en la lista",
   "quick_add_bulk_added": "{{count}} artículos añadidos",
   "quick_add_paste_list": "Pegar una lista",
@@ -509,5 +510,9 @@
   "tour.preview.suggestion.tomatoes": "Tomates",
   "tour.preview.item.milk": "Leche",
   "tour.preview.item.bread": "Pan",
-  "tour.preview.item.dish_soap": "Lavavajillas"
+  "tour.preview.item.dish_soap": "Lavavajillas",
+  "autocomplete_custom_add": "Añadir \"{{name}}\"",
+  "autocomplete_custom_hint": "Usa tus propias palabras · se guardará para autocompletar",
+  "onboarding_free_text_title": "Escribe lo que quieras con tus palabras ✨",
+  "onboarding_free_text_body": "No hace falta elegir de las sugerencias — escribe cualquier producto como lo llaman en casa y lo autocompletaremos la próxima vez."
 }
